@@ -70,11 +70,11 @@ Salvo is a Rust-based web framework focused on simplicity, efficiency, and usabi
 
 ```text
 brewery-backend/
-├── config.toml
+├── .env.example        # Environment variable template (copy to .env)
 ├── docs/               # OVERVIEW.md, SCHEME.dbml, PRD.md, ARCHITECURE.md, PLAN.md, API_DOCS.md
 ├── migration/          # SeaORM database migrations
 └── src/
-    ├── config/         # Figment configuration (ServerConfig, DbConfig, LogConfig)
+    ├── config/         # Environment configuration (dotenvy + Figment)
     ├── db/             # SeaORM connection pool
     ├── entities/       # SeaORM entities & relations
     ├── hoops/          # Salvo middleware (JWT auth, CORS)

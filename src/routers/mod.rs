@@ -1,3 +1,4 @@
+use salvo::oapi::ToSchema;
 use salvo::prelude::*;
 
 mod auth;
@@ -5,6 +6,7 @@ mod demo;
 mod health;
 mod user;
 
+use crate::models::{PaginatedResponse, SafeUser};
 use crate::{config, hoops};
 
 pub fn root() -> Router {
@@ -31,7 +33,8 @@ pub fn root() -> Router {
                         .hoop(hoops::auth_hoop(&config::get().jwt)),
                 ),
         );
-    let doc = OpenApi::new("Brewery Production API", "0.1.1").merge_router(&router);
+    let mut doc = OpenApi::new("Brewery Production API", "0.1.1").merge_router(&router);
+    let _ = PaginatedResponse::<SafeUser>::to_schema(&mut doc.components);
     router
         .unshift(doc.into_router("/api-doc/openapi.json"))
         .unshift(Scalar::new("/api-doc/openapi.json").into_router("scalar"))

@@ -16,7 +16,7 @@
 | **Database** | PostgreSQL (`sqlx-postgres`) | Primary relational OLTP datastore with 32 production tables + `users` auth table |
 | **Authentication** | `jsonwebtoken` + `argon2` + `cookie` | JWT creation/verification (Header, Query, Cookie finders) and Argon2 password hashing |
 | **Validation & IDs** | `validator` + `ulid` | Struct-level request payload validation and ULID generation for system `users` |
-| **Config & Logging** | `figment` + `dotenvy` + `tracing` + `tracing-appender` | Layered TOML + `APP_*` env configuration and daily rotating structured logs |
+| **Config & Logging** | `dotenvy` + `figment` + `tracing` + `tracing-appender` | `.env` / environment variable configuration and daily rotating structured logs |
 
 ---
 
@@ -41,14 +41,14 @@ flowchart LR
 
 ```text
 brewery-backend/
-├── config.toml                 # Server, DB, JWT, log, and optional TLS config
+├── .env.example                # Environment variable template (copy to .env)
 ├── docs/                       # OVERVIEW.md, SCHEME.dbml, PRD.md, ARCHITECURE.md, PLAN.md, API_DOCS.md
 ├── migration/                  # SeaORM CLI migration crate (schema DDL, indexes, constraints, seed)
 │   └── src/
 └── src/
     ├── main.rs                 # Bootstrap: config, DB pool, tracing, service, TLS/TCP, graceful shutdown
     ├── error.rs                # Unified AppError -> HTTP StatusError + OpenAPI EndpointOutRegister
-    ├── config/                 # Figment ServerConfig, DbConfig, LogConfig, JwtConfig, TlsConfig
+    ├── config/                 # dotenvy + Figment ServerConfig, DbConfig, LogConfig, JwtConfig, TlsConfig
     ├── db/                     # Global OnceLock<DatabaseConnection> pool initialization
     ├── hoops/                  # Salvo middleware: jwt.rs (auth_hoop), cors.rs (cors_hoop)
     ├── utils/                  # Password hashing/verification (Argon2) and shared helpers
@@ -58,7 +58,7 @@ brewery-backend/
 ```
 
 ### Existing Core Components
-- **Configuration (`src/config/mod.rs`)**: Loads `config.toml` (or `APP_CONFIG`) merged with `APP_` prefixed environment variables and `DATABASE_URL` fallback.
+- **Configuration (`src/config/mod.rs`)**: Loads `.env` via `dotenvy` and reads environment variables (`LISTEN_ADDR`, `DATABASE_URL`, `DB_*`, `JWT_*`, `LOG_*`, `TLS_*`, plus `APP_*` overrides).
 - **Database Pool (`src/db/mod.rs`)**: Initializes a global `SEAORM_POOL` with configurable `max_connections`, `min_connections`, `connect_timeout`, `idle_timeout`, and `sqlx_logging`.
 - **Error Handling (`src/error.rs`)**: `AppError` unifies `Salvo`, `StatusError`, `ParseError`, `anyhow::Error`, `sea_orm::DbErr`, and `validator::ValidationErrors`, mapping them to JSON `StatusError` responses and registering `400`, `404`, and `500` schemas in OpenAPI.
 - **Graceful Shutdown (`src/main.rs`)**: Listens for `Ctrl+C` and `SIGTERM` and stops the server gracefully with a 60-second drain window.

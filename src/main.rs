@@ -144,5 +144,9 @@ mod tests {
         assert!(body.contains("\"/health\""));
         assert!(body.contains("\"/api/login\""));
         assert!(body.contains("\"/api/users\""));
+        assert!(body.contains("\"400\""));
+        assert!(body.contains("\"404\""));
+        assert!(body.contains("\"409\""));
+        assert!(body.contains("PaginatedResponse"));
     }
 }

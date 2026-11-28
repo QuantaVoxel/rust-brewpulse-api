@@ -26,7 +26,7 @@ All project specifications, schema definitions, architecture notes, implementati
 - **Web Framework**: Salvo (`oapi`, `jwt-auth`, `cors`, `rustls`, `logging`, `cookie`, `test`)
 - **Database & ORM**: PostgreSQL + SeaORM + `sea-orm-migration`
 - **Auth & Security**: JWT (`jsonwebtoken`), Argon2 password hashing (`argon2`), request validation (`validator`)
-- **Configuration & Logging**: `figment` (`config.toml` + `APP_*` env vars), `dotenvy`, `tracing` + `tracing-appender`
+- **Configuration & Logging**: `dotenvy` + `figment` (`.env` / environment variables), `tracing` + `tracing-appender`
 
 ---
 
@@ -38,10 +38,16 @@ All project specifications, schema definitions, architecture notes, implementati
 - Optional: `sea-orm-cli` (`cargo install sea-orm-cli`)
 
 ### 2. Configuration
-Update the PostgreSQL connection string in both [`config.toml`](./config.toml) and [`.env`](./.env) (used by `sea-orm-cli` / migrations):
+Copy [`.env.example`](./.env.example) to `.env` and update the environment variables:
 
-- `config.toml`: `[db] url`, `[jwt] secret`, `listen_addr` (default `127.0.0.1:8008`)
-- `.env`: `DATABASE_URL=postgres://...`
+```bash
+cp .env.example .env
+```
+
+Key variables in `.env`:
+- `DATABASE_URL=postgresql://...` (also used by `sea-orm-cli` / migrations)
+- `JWT_SECRET=...`, `JWT_EXPIRY=3600`
+- `LISTEN_ADDR=127.0.0.1:8008`
 
 ### 3. Run Database Migrations
 Run SeaORM migrations (see [`migration/README.md`](./migration/README.md)):

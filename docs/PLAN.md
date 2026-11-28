@@ -14,18 +14,18 @@ The goal of this plan is to implement all **32 Brewery Production Database table
 
 ## Phase 0: Core API Standards & Crate Preparation
 
-- [ ] **Dependencies**: Enable `with-rust_decimal` and `with-chrono` (or `with-time`) in `sea-orm`, plus `rust_decimal` (with `serde` & `oapi` schema support) and `chrono` / `time` serialization for `DATE` and `TIMESTAMP` fields.
-- [ ] **Error Mapping Hardening (`src/error.rs`)**:
+- [x] **Dependencies**: Enable `with-rust_decimal` and `with-chrono` (or `with-time`) in `sea-orm`, plus `rust_decimal` (with `serde` & `oapi` schema support) and `chrono` / `time` serialization for `DATE` and `TIMESTAMP` fields.
+- [x] **Error Mapping Hardening (`src/error.rs`)**:
   - Map `AppError::Validation` and `AppError::HttpParse` to `400 Bad Request`.
   - Map missing records (`NotFound` / `DbErr::RecordNotFound`) to `404 Not Found`.
   - Map PostgreSQL unique / FK constraint violations (`23505`, `23503`, `23514`) to `409 Conflict` / `400 Bad Request` with safe messages.
-- [ ] **Shared Pagination & Response DTOs (`src/models/mod.rs`)**:
+- [x] **Shared Pagination & Response DTOs (`src/models/mod.rs`)**:
   - Create generic `PaginatedResponse<T>` (`data`, `total`, `page`, `per_page`, `total_pages`).
   - Create reusable `PaginationQuery` (`page`, `per_page`, `sort`) extractor and safe column-sorting helper.
-- [ ] **API Versioning Router (`src/routers/mod.rs`)**:
+- [x] **API Versioning Router (`src/routers/mod.rs`)**:
   - Mount `/api/v1` group protected by `hoops::auth_hoop(&config::get().jwt)`.
   - Keep existing `/api/login` and `/api/users` (or alias under `/api/v1/auth/login` & `/api/v1/users` if desired).
-- [ ] **Health Check Endpoint**: Add `GET /health` checking DB pool connectivity (`SELECT 1`).
+- [x] **Health Check Endpoint**: Add `GET /health` checking DB pool connectivity (`SELECT 1`).
 
 **Exit Criteria**: `cargo check` passes with `Decimal` and `Date`/`DateTime` types; `400`/`404`/`409` error responses and `PaginatedResponse<T>` are documented in Scalar.
 

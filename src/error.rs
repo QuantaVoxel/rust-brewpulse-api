@@ -165,14 +165,32 @@ mod tests {
     use super::*;
     use salvo::http::ResBody;
     use sea_orm::DbErr;
+    use validator::Validate;
+
+    #[derive(Validate)]
+    struct DummyPayload {
+        #[validate(length(min = 3))]
+        name: String,
+    }
 
     #[tokio::test]
     async fn test_app_error_status_mapping() {
         let mut req = Request::new();
         let mut depot = Depot::new();
 
+        let validation_err = DummyPayload {
+            name: "a".to_owned(),
+        }
+        .validate()
+        .unwrap_err();
+
         let cases = vec![
             (AppError::bad_request("bad"), StatusCode::BAD_REQUEST),
+            (AppError::Validation(validation_err), StatusCode::BAD_REQUEST),
+            (
+                AppError::HttpParse(ParseError::InvalidContentType),
+                StatusCode::BAD_REQUEST,
+            ),
             (AppError::not_found("missing"), StatusCode::NOT_FOUND),
             (AppError::conflict("dup"), StatusCode::CONFLICT),
             (

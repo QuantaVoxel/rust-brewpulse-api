@@ -24,6 +24,19 @@ pub struct DbConfig {
     pub sqlx_logging: bool,
 }
 
+impl Default for DbConfig {
+    fn default() -> Self {
+        Self {
+            url: String::new(),
+            min_connections: default_min_connections(),
+            max_connections: default_max_connections(),
+            idle_timeout: default_idle_timeout(),
+            connect_timeout: default_connect_timeout(),
+            sqlx_logging: false,
+        }
+    }
+}
+
 fn default_min_connections() -> u32 {
     5
 }

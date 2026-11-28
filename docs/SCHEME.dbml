@@ -1,0 +1,328 @@
+Table "equipment" {
+  "id" INTEGER [pk]
+  "brewery_id" INTEGER [not null]
+  "type_id" INTEGER [not null]
+  "name" VARCHAR(100) [not null]
+  "capacity_gallons" DECIMAL(10,2) [not null]
+}
+
+Table "recipes" {
+  "id" INTEGER [pk]
+  "style_id" INTEGER [not null]
+  "name" VARCHAR(100) [not null]
+  "target_og" DECIMAL(4,3) [not null]
+  "target_fg" DECIMAL(4,3) [not null]
+  "target_abv" DECIMAL(4,2) [not null]
+  "target_ibu" INTEGER [not null]
+}
+
+Table "yeast_generations" {
+  "id" INTEGER [pk]
+  "yeast_strain_id" INTEGER [not null]
+  "generation_number" INTEGER [not null]
+  "harvest_date" DATE [not null]
+}
+
+Table "ingredients" {
+  "id" INTEGER [pk]
+  "category_id" INTEGER [not null]
+  "name" VARCHAR(100) [not null]
+  "unit_of_measure" VARCHAR(20) [not null]
+}
+
+Table "shipments" {
+  "id" INTEGER [pk]
+  "order_id" INTEGER [not null]
+  "ship_date" DATE [not null]
+  "tracking_number" VARCHAR(100) [not null]
+  "carrier" VARCHAR(100) [not null]
+}
+
+Table "recipe_ingredients" {
+  "id" INTEGER [pk]
+  "recipe_id" INTEGER [not null]
+  "ingredient_id" INTEGER [not null]
+  "amount" DECIMAL(10,2) [not null]
+  "addition_time_minutes" INTEGER [not null]
+}
+
+Table "ingredient_categories" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(50) [not null]
+  "description" TEXT [not null]
+}
+
+Table "brewhouse_logs" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "mash_temperature" DECIMAL(5,2) [not null]
+  "mash_ph" DECIMAL(3,2) [not null]
+  "boil_time_minutes" INTEGER [not null]
+  "pre_boil_gravity" DECIMAL(4,3) [not null]
+}
+
+Table "inventory_lots" {
+  "id" INTEGER [pk]
+  "ingredient_id" INTEGER [not null]
+  "supplier_id" INTEGER [not null]
+  "lot_number" VARCHAR(100) [not null]
+  "quantity_received" DECIMAL(12,2) [not null]
+  "received_date" DATE [not null]
+  "expiration_date" DATE [not null]
+}
+
+Table "dry_hopping_logs" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "lot_id" INTEGER [not null]
+  "amount" DECIMAL(10,2) [not null]
+  "addition_date" DATE [not null]
+}
+
+Table "batches" {
+  "id" INTEGER [pk]
+  "recipe_id" INTEGER [not null]
+  "yeast_generation_id" INTEGER [not null]
+  "brew_date" DATE [not null]
+  "volume_gallons" DECIMAL(10,2) [not null]
+}
+
+Table "sales_orders" {
+  "id" INTEGER [pk]
+  "customer_id" INTEGER [not null]
+  "order_date" DATE [not null]
+  "total_amount" DECIMAL(10,2) [not null]
+}
+
+Table "maintenance_logs" {
+  "id" INTEGER [pk]
+  "equipment_id" INTEGER [not null]
+  "employee_id" INTEGER [not null]
+  "maintenance_date" DATE [not null]
+  "description" TEXT [not null]
+  "cost" DECIMAL(10,2) [not null]
+}
+
+Table "beer_styles" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(100) [not null]
+  "description" TEXT [not null]
+  "category" VARCHAR(50) [not null]
+}
+
+Table "waste_logs" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "employee_id" INTEGER [not null]
+  "waste_date" DATE [not null]
+  "volume_lost_gallons" DECIMAL(10,2) [not null]
+  "reason" TEXT [not null]
+}
+
+Table "quality_parameters" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(100) [not null]
+  "min_acceptable" DECIMAL(10,4) [not null]
+  "max_acceptable" DECIMAL(10,4) [not null]
+}
+
+Table "suppliers" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(100) [not null]
+  "contact_name" VARCHAR(100) [not null]
+  "email" VARCHAR(100) [not null]
+  "phone" VARCHAR(50) [not null]
+}
+
+Table "lab_tests" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "parameter_id" INTEGER [not null]
+  "tester_id" INTEGER [not null]
+  "test_date" TIMESTAMP [not null]
+  "measured_value" DECIMAL(10,4) [not null]
+  "passed" BOOLEAN [not null]
+}
+
+Table "sensory_panels" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "panel_date" DATE [not null]
+  "overall_rating" DECIMAL(3,1) [not null]
+}
+
+Table "fermentation_logs" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "vessel_id" INTEGER [not null]
+  "log_date" TIMESTAMP [not null]
+  "temperature" DECIMAL(5,2) [not null]
+  "gravity" DECIMAL(4,3) [not null]
+  "ph" DECIMAL(3,2) [not null]
+}
+
+Table "yeast_strains" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(100) [not null]
+  "supplier" VARCHAR(100) [not null]
+  "attenuation_rate" DECIMAL(4,2) [not null]
+  "flocculation" VARCHAR(50) [not null]
+}
+
+Table "packaged_inventory" {
+  "id" INTEGER [pk]
+  "packaging_run_id" INTEGER [not null]
+  "warehouse_location" VARCHAR(100) [not null]
+  "quantity_available" INTEGER [not null]
+}
+
+Table "sales_order_items" {
+  "id" INTEGER [pk]
+  "order_id" INTEGER [not null]
+  "packaged_inventory_id" INTEGER [not null]
+  "quantity_ordered" INTEGER [not null]
+  "unit_price" DECIMAL(10,2) [not null]
+}
+
+Table "sensory_results" {
+  "id" INTEGER [pk]
+  "panel_id" INTEGER [not null]
+  "employee_id" INTEGER [not null]
+  "score" INTEGER [not null]
+  "aroma_score" INTEGER [not null]
+  "flavor_score" INTEGER [not null]
+  "appearance_score" INTEGER [not null]
+  "notes" TEXT [not null]
+}
+
+Table "employees" {
+  "id" INTEGER [pk]
+  "department_id" INTEGER [not null]
+  "first_name" VARCHAR(50) [not null]
+  "last_name" VARCHAR(50) [not null]
+  "role" VARCHAR(100) [not null]
+}
+
+Table "packaging_runs" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "packaging_type_id" INTEGER [not null]
+  "run_date" DATE [not null]
+  "quantity_packaged" INTEGER [not null]
+}
+
+Table "customers" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(100) [not null]
+  "contact_email" VARCHAR(100) [not null]
+  "shipping_address" VARCHAR(255) [not null]
+  "billing_address" VARCHAR(255) [not null]
+}
+
+Table "equipment_types" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(50) [not null]
+  "description" TEXT [not null]
+}
+
+Table "departments" {
+  "id" INTEGER [pk]
+  "brewery_id" INTEGER [not null]
+  "name" VARCHAR(100) [not null]
+}
+
+Table "packaging_types" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(50) [not null]
+  "volume_ounces" DECIMAL(6,2) [not null]
+}
+
+Table "breweries" {
+  "id" INTEGER [pk]
+  "name" VARCHAR(100) [not null]
+  "address" VARCHAR(255) [not null]
+  "city" VARCHAR(100) [not null]
+  "state" VARCHAR(50) [not null]
+}
+
+Table "bright_tank_logs" {
+  "id" INTEGER [pk]
+  "batch_id" INTEGER [not null]
+  "vessel_id" INTEGER [not null]
+  "transfer_date" DATE [not null]
+  "carbonation_vol" DECIMAL(3,2) [not null]
+}
+
+Ref:"batches"."id" < "brewhouse_logs"."batch_id"
+
+Ref:"ingredients"."id" < "inventory_lots"."ingredient_id"
+
+Ref:"ingredients"."id" < "recipe_ingredients"."ingredient_id"
+
+Ref:"breweries"."id" < "equipment"."brewery_id"
+
+Ref:"quality_parameters"."id" < "lab_tests"."parameter_id"
+
+Ref:"breweries"."id" < "departments"."brewery_id"
+
+Ref:"batches"."id" < "packaging_runs"."batch_id"
+
+Ref:"batches"."id" < "lab_tests"."batch_id"
+
+Ref:"batches"."id" < "sensory_panels"."batch_id"
+
+Ref:"sales_orders"."id" < "sales_order_items"."order_id"
+
+Ref:"equipment_types"."id" < "equipment"."type_id"
+
+Ref:"batches"."id" < "dry_hopping_logs"."batch_id"
+
+Ref:"equipment"."id" < "bright_tank_logs"."vessel_id"
+
+Ref:"packaged_inventory"."id" < "sales_order_items"."packaged_inventory_id"
+
+Ref:"equipment"."id" < "fermentation_logs"."vessel_id"
+
+Ref:"packaging_runs"."id" < "packaged_inventory"."packaging_run_id"
+
+Ref:"sales_orders"."id" < "shipments"."order_id"
+
+Ref:"batches"."id" < "waste_logs"."batch_id"
+
+Ref:"departments"."id" < "employees"."department_id"
+
+Ref:"batches"."id" < "fermentation_logs"."batch_id"
+
+Ref:"employees"."id" < "maintenance_logs"."employee_id"
+
+Ref:"recipes"."id" < "recipe_ingredients"."recipe_id"
+
+Ref:"sensory_panels"."id" < "sensory_results"."panel_id"
+
+Ref:"employees"."id" < "waste_logs"."employee_id"
+
+Ref:"recipes"."id" < "batches"."recipe_id"
+
+Ref:"employees"."id" < "lab_tests"."tester_id"
+
+Ref:"batches"."id" < "bright_tank_logs"."batch_id"
+
+Ref:"inventory_lots"."id" < "dry_hopping_logs"."lot_id"
+
+Ref:"suppliers"."id" < "inventory_lots"."supplier_id"
+
+Ref:"ingredient_categories"."id" < "ingredients"."category_id"
+
+Ref:"yeast_generations"."id" < "batches"."yeast_generation_id"
+
+Ref:"equipment"."id" < "maintenance_logs"."equipment_id"
+
+Ref:"customers"."id" < "sales_orders"."customer_id"
+
+Ref:"packaging_types"."id" < "packaging_runs"."packaging_type_id"
+
+Ref:"yeast_strains"."id" < "yeast_generations"."yeast_strain_id"
+
+Ref:"beer_styles"."id" < "recipes"."style_id"
+
+Ref:"employees"."id" < "sensory_results"."employee_id"

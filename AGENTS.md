@@ -1,6 +1,20 @@
 # AI Development Guidelines & Rules
 
 > Language: English
+> Scope: Backend API-only service (`brewery-backend`) built with Salvo + SeaORM + PostgreSQL.
+
+## 0. Project Documentation (`docs/`)
+
+Before designing, migrating, or implementing new features, consult the project documentation in [`docs/`](./docs):
+
+- [Database Overview](./docs/OVERVIEW.md) — Domain overview of the 32-table Brewery Production Database, modules, relationships, and traceability goals.
+- [Database Schema (DBML)](./docs/SCHEME.dbml) — Authoritative DBML schema (32 tables, 159 fields, 37 foreign keys).
+- [Product Requirements (PRD)](./docs/PRD.md) — Product goals, personas, functional & non-functional requirements across all 8 modules.
+- [System Architecture](./docs/ARCHITECURE.md) — Tech stack, request flow, codebase layering, ER module diagram, and transactional/security patterns.
+- [Implementation Plan](./docs/PLAN.md) — Phased implementation roadmap (Phases 0–7) from the auth baseline to full domain APIs and tests.
+- [API Documentation](./docs/API_DOCS.md) — REST API specification, `/api/v1` conventions, pagination/filtering/error formats, and endpoint reference.
+
+---
 
 ## 1. Salvo Framework Overview
 
@@ -46,29 +60,29 @@ Salvo is a Rust-based web framework focused on simplicity, efficiency, and usabi
 
 ### Core Features & Architecture
 
-- **Static File Serving**: Use `StaticDir` or `StaticEmbed`.
-- **OpenAPI Support**: Auto-generate docs with `#[endpoint]` macro.
+- **OpenAPI Support**: Auto-generate docs with `#[endpoint]` macro and serve via `/api-doc/openapi.json` & `/scalar`.
 - **Routing**: Flat or tree-like route structure supported.
 - **Middleware**: Middleware is a Handler added to Router, Service, or Catcher. `FlowCtrl` allows skipping handlers or middleware.
-- **Error Handling**: Handlers return `Result<T, E>` where `T` and `E` implement `Writer` Trait. Custom errors are handled via `Writer` Trait, with `anyhow::Error` as default.
+- **Error Handling**: Handlers return `Result<T, E>` where `T` and `E` implement `Writer` Trait. Custom errors are handled via `AppError` (`src/error.rs`).
 - **Deployment**: Compile Salvo apps into a single executable for easy deployment.
 
 ### Project Structure
 
 ```text
-project/
-├── src/
-│   ├── routers/
-│   ├── models/
-│   ├── db/
-│   ├── error.rs
-│   └── utils.rs
-├── views/
-│   └── *.html
-├── migrations/
-└── assets/
-    ├── js/
-    └── css/
+brewery-backend/
+├── config.toml
+├── docs/               # OVERVIEW.md, SCHEME.dbml, PRD.md, ARCHITECURE.md, PLAN.md, API_DOCS.md
+├── migration/          # SeaORM database migrations
+└── src/
+    ├── config/         # Figment configuration (ServerConfig, DbConfig, LogConfig)
+    ├── db/             # SeaORM connection pool
+    ├── entities/       # SeaORM entities & relations
+    ├── hoops/          # Salvo middleware (JWT auth, CORS)
+    ├── models/         # Request/response DTOs
+    ├── routers/        # API route handlers (#[endpoint])
+    ├── utils/          # Password hashing & helpers
+    ├── error.rs        # Unified AppError
+    └── main.rs         # Server bootstrap & graceful shutdown
 ```
 
 ### Standard JSON Response Format
@@ -86,14 +100,11 @@ pub struct JsonResponse<T> {
 
 ---
 
-## 2. Frontend Guidelines
+## 2. Backend API-Only Rules
 
-1. **Tailwind CSS**:
-   - Use standard utility classes: `flex`, `grid`, `space-x-*`, `space-y-*`, `bg-{color}`, `text-{color}`, `rounded-{size}`, `shadow-{size}`.
-2. **Alpine.js**:
-   - Utilize directives: `x-data`, `x-model`, `@click`, `x-show`, `x-if`.
-3. **Fragment Architecture**:
-   - Use `X-Fragment-Header` for partial page updates via `x-html`.
+- **No Frontend / Templates**: This repository is a JSON REST API backend only. Do not add HTML templates (`rinja`, `askama`), static asset folders (`views/`, `assets/`), or `serve-static` routes.
+- **OpenAPI First**: Prefer `#[endpoint]` over `#[handler]` for API routes and derive `ToSchema` on request/response DTOs so `/api-doc/openapi.json` and `/scalar` stay accurate.
+- **Follow `docs/` Contracts**: Match table/column definitions in [SCHEME.dbml](./docs/SCHEME.dbml), endpoint shapes in [API_DOCS.md](./docs/API_DOCS.md), and transactional rules in [ARCHITECURE.md](./docs/ARCHITECURE.md) & [PLAN.md](./docs/PLAN.md).
 
 ---
 

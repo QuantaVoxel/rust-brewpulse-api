@@ -1,6 +1,7 @@
 use salvo::http::{ParseError, StatusCode, StatusError};
 use salvo::oapi::{self, EndpointOutRegister, ToSchema};
 use salvo::prelude::*;
+use sea_orm::{DbErr, RuntimeErr};
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -9,6 +10,12 @@ pub enum AppError {
     Public(String),
     #[error("internal: `{0}`")]
     Internal(String),
+    #[error("bad request: `{0}`")]
+    BadRequest(String),
+    #[error("not found: `{0}`")]
+    NotFound(String),
+    #[error("conflict: `{0}`")]
+    Conflict(String),
     #[error("salvo internal error: `{0}`")]
     Salvo(#[from] ::salvo::Error),
     #[error("http status error: `{0}`")]
@@ -18,10 +25,12 @@ pub enum AppError {
     #[error("anyhow error:`{0}`")]
     Anyhow(#[from] anyhow::Error),
     #[error("seaorm db error:`{0}`")]
-    Seaorm(#[from] sea_orm::DbErr),
+    Seaorm(#[from] DbErr),
     #[error("validation error:`{0}`")]
     Validation(#[from] validator::ValidationErrors),
 }
+
+#[allow(dead_code)]
 impl AppError {
     pub fn public<S: Into<String>>(msg: S) -> Self {
         Self::Public(msg.into())
@@ -30,16 +39,71 @@ impl AppError {
     pub fn internal<S: Into<String>>(msg: S) -> Self {
         Self::Internal(msg.into())
     }
+
+    pub fn bad_request<S: Into<String>>(msg: S) -> Self {
+        Self::BadRequest(msg.into())
+    }
+
+    pub fn not_found<S: Into<String>>(msg: S) -> Self {
+        Self::NotFound(msg.into())
+    }
+
+    pub fn conflict<S: Into<String>>(msg: S) -> Self {
+        Self::Conflict(msg.into())
+    }
+}
+
+fn map_db_err(err: DbErr) -> StatusError {
+    match &err {
+        DbErr::RecordNotFound(msg) => StatusError::not_found()
+            .brief("Resource not found")
+            .detail(msg.clone()),
+        DbErr::Exec(RuntimeErr::SqlxError(sqlx_err))
+        | DbErr::Query(RuntimeErr::SqlxError(sqlx_err)) => {
+            if let Some(db_err) = sqlx_err.as_database_error() {
+                let code = db_err.code().unwrap_or_default();
+                let msg = db_err.message().to_string();
+                match code.as_ref() {
+                    // unique_violation
+                    "23505" => StatusError::conflict()
+                        .brief("Resource already exists")
+                        .detail(msg),
+                    // foreign_key_violation
+                    "23503" => StatusError::conflict()
+                        .brief("Foreign key constraint violation")
+                        .detail(msg),
+                    // check_violation
+                    "23514" => StatusError::bad_request()
+                        .brief("Check constraint violation")
+                        .detail(msg),
+                    // not_null_violation
+                    "23502" => StatusError::bad_request()
+                        .brief("Missing required field")
+                        .detail(msg),
+                    // invalid_text_representation
+                    "22P02" => StatusError::bad_request()
+                        .brief("Invalid input syntax")
+                        .detail(msg),
+                    _ => {
+                        tracing::error!(error = ?err, pg_code = %code, "database error");
+                        StatusError::internal_server_error().brief("Database error")
+                    }
+                }
+            } else {
+                tracing::error!(error = ?err, "database sqlx error");
+                StatusError::internal_server_error().brief("Database error")
+            }
+        }
+        _ => {
+            tracing::error!(error = ?err, "database error");
+            StatusError::internal_server_error().brief("Database error")
+        }
+    }
 }
 
 #[async_trait]
 impl Writer for AppError {
     async fn write(mut self, _req: &mut Request, _depot: &mut Depot, res: &mut Response) {
-        let code = match &self {
-            Self::HttpStatus(e) => e.code,
-            _ => StatusCode::INTERNAL_SERVER_ERROR,
-        };
-        res.status_code(code);
         let data = match self {
             Self::Salvo(e) => {
                 tracing::error!(error = ?e, "salvo error");
@@ -50,19 +114,32 @@ impl Writer for AppError {
                 tracing::error!(msg = msg, "internal error");
                 StatusError::internal_server_error()
             }
+            Self::BadRequest(msg) => StatusError::bad_request().brief(msg),
+            Self::NotFound(msg) => StatusError::not_found().brief(msg),
+            Self::Conflict(msg) => StatusError::conflict().brief(msg),
             Self::HttpStatus(e) => e,
-            e => StatusError::internal_server_error()
-                .brief(format!("Unknown error happened: {e}"))
-                .cause(e),
+            Self::HttpParse(e) => StatusError::bad_request()
+                .brief("Invalid request payload or parameters")
+                .detail(e.to_string()),
+            Self::Validation(e) => StatusError::bad_request()
+                .brief("Validation failed")
+                .detail(e.to_string()),
+            Self::Seaorm(e) => map_db_err(e),
+            Self::Anyhow(e) => {
+                tracing::error!(error = ?e, "internal anyhow error");
+                StatusError::internal_server_error().brief("Internal server error")
+            }
         };
+        res.status_code(data.code);
         res.render(data);
     }
 }
+
 impl EndpointOutRegister for AppError {
     fn register(components: &mut salvo::oapi::Components, operation: &mut salvo::oapi::Operation) {
         operation.responses.insert(
-            StatusCode::INTERNAL_SERVER_ERROR.as_str(),
-            oapi::Response::new("Internal server error")
+            StatusCode::BAD_REQUEST.as_str(),
+            oapi::Response::new("Bad request")
                 .add_content("application/json", StatusError::to_schema(components)),
         );
         operation.responses.insert(
@@ -71,9 +148,44 @@ impl EndpointOutRegister for AppError {
                 .add_content("application/json", StatusError::to_schema(components)),
         );
         operation.responses.insert(
-            StatusCode::BAD_REQUEST.as_str(),
-            oapi::Response::new("Bad request")
+            StatusCode::CONFLICT.as_str(),
+            oapi::Response::new("Conflict")
                 .add_content("application/json", StatusError::to_schema(components)),
         );
+        operation.responses.insert(
+            StatusCode::INTERNAL_SERVER_ERROR.as_str(),
+            oapi::Response::new("Internal server error")
+                .add_content("application/json", StatusError::to_schema(components)),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use salvo::http::ResBody;
+    use sea_orm::DbErr;
+
+    #[tokio::test]
+    async fn test_app_error_status_mapping() {
+        let mut req = Request::new();
+        let mut depot = Depot::new();
+
+        let cases = vec![
+            (AppError::bad_request("bad"), StatusCode::BAD_REQUEST),
+            (AppError::not_found("missing"), StatusCode::NOT_FOUND),
+            (AppError::conflict("dup"), StatusCode::CONFLICT),
+            (
+                AppError::Seaorm(DbErr::RecordNotFound("row missing".into())),
+                StatusCode::NOT_FOUND,
+            ),
+        ];
+
+        for (err, expected_code) in cases {
+            let mut res = Response::new();
+            err.write(&mut req, &mut depot, &mut res).await;
+            assert_eq!(res.status_code, Some(expected_code));
+            assert!(matches!(res.body, ResBody::Error(_)));
+        }
     }
 }

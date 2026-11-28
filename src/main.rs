@@ -96,14 +96,22 @@ async fn shutdown_signal(handle: ServerHandle) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Once;
+
     use salvo::prelude::*;
     use salvo::test::{ResponseExt, TestClient};
 
     use crate::config;
 
+    static INIT_CONFIG: Once = Once::new();
+
+    fn init_test_config() {
+        INIT_CONFIG.call_once(config::init);
+    }
+
     #[tokio::test]
     async fn test_hello_world() {
-        config::init();
+        init_test_config();
 
         let service = Service::new(crate::routers::root());
 
@@ -117,5 +125,24 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(content, "Hello World from salvo");
+    }
+
+    #[tokio::test]
+    async fn test_openapi_spec_available() {
+        init_test_config();
+
+        let service = Service::new(crate::routers::root());
+
+        let mut res = TestClient::get(format!(
+            "http://{}/api-doc/openapi.json",
+            config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+        ))
+        .send(&service)
+        .await;
+        assert_eq!(res.status_code, Some(StatusCode::OK));
+        let body = res.take_string().await.unwrap();
+        assert!(body.contains("\"/health\""));
+        assert!(body.contains("\"/api/login\""));
+        assert!(body.contains("\"/api/users\""));
     }
 }

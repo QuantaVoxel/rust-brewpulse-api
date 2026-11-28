@@ -10,6 +10,7 @@ mod db_config;
 pub use db_config::DbConfig;
 
 pub static CONFIG: OnceLock<ServerConfig> = OnceLock::new();
+static CONFIG_INIT: std::sync::Once = std::sync::Once::new();
 
 fn env_var_non_empty(key: &str) -> Option<String> {
     std::env::var(key)
@@ -23,6 +24,10 @@ fn parse_env<T: std::str::FromStr>(key: &str) -> Option<T> {
 }
 
 pub fn init() {
+    CONFIG_INIT.call_once(init_inner);
+}
+
+fn init_inner() {
     let _ = dotenvy::dotenv();
 
     let raw_config = Figment::new()
@@ -90,12 +95,11 @@ pub fn init() {
         config.log.format = v;
     }
 
-    if config.tls.is_none() {
-        if let (Some(cert), Some(key)) =
+    if config.tls.is_none()
+        && let (Some(cert), Some(key)) =
             (env_var_non_empty("TLS_CERT"), env_var_non_empty("TLS_KEY"))
-        {
-            config.tls = Some(TlsConfig { cert, key });
-        }
+    {
+        config.tls = Some(TlsConfig { cert, key });
     }
 
     if config.db.url.is_empty() {

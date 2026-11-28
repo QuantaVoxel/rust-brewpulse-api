@@ -2,6 +2,7 @@ use salvo::http::{ParseError, StatusCode, StatusError};
 use salvo::oapi::{self, EndpointOutRegister, ToSchema};
 use salvo::prelude::*;
 use sea_orm::{DbErr, RuntimeErr};
+use serde::Serialize;
 use thiserror::Error;
 
 #[derive(Error, Debug)]
@@ -53,6 +54,20 @@ impl AppError {
     }
 }
 
+#[derive(Serialize)]
+struct ErrorEnvelope<'a> {
+    error: ErrorBody<'a>,
+}
+
+#[derive(Serialize)]
+struct ErrorBody<'a> {
+    code: u16,
+    name: &'a str,
+    brief: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<&'a str>,
+}
+
 fn map_db_err(err: DbErr) -> StatusError {
     match &err {
         DbErr::RecordNotFound(msg) => StatusError::not_found()
@@ -68,8 +83,8 @@ fn map_db_err(err: DbErr) -> StatusError {
                     "23505" => StatusError::conflict()
                         .brief("Resource already exists")
                         .detail(msg),
-                    // foreign_key_violation
-                    "23503" => StatusError::conflict()
+                    // foreign_key_violation / restrict_violation
+                    "23503" | "23001" => StatusError::conflict()
                         .brief("Foreign key constraint violation")
                         .detail(msg),
                     // check_violation
@@ -131,7 +146,14 @@ impl Writer for AppError {
             }
         };
         res.status_code(data.code);
-        res.render(data);
+        res.render(Json(ErrorEnvelope {
+            error: ErrorBody {
+                code: data.code.as_u16(),
+                name: &data.name,
+                brief: &data.brief,
+                detail: data.detail.as_deref(),
+            },
+        }));
     }
 }
 
@@ -163,7 +185,7 @@ impl EndpointOutRegister for AppError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use salvo::http::ResBody;
+    use salvo::test::ResponseExt;
     use sea_orm::DbErr;
     use validator::Validate;
 
@@ -203,7 +225,9 @@ mod tests {
             let mut res = Response::new();
             err.write(&mut req, &mut depot, &mut res).await;
             assert_eq!(res.status_code, Some(expected_code));
-            assert!(matches!(res.body, ResBody::Error(_)));
+            let body = res.take_string().await.unwrap();
+            assert!(body.contains("\"error\""));
+            assert!(body.contains(&format!("\"code\":{}", expected_code.as_u16())));
         }
     }
 }

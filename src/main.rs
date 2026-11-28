@@ -7,10 +7,12 @@ use tracing::info;
 
 mod config;
 mod db;
-mod hoops;
-mod models;
+mod dtos;
 mod entities;
+mod handlers;
+mod hoops;
 mod routers;
+mod services;
 mod utils;
 
 mod error;
@@ -40,7 +42,7 @@ async fn main() {
 
     let service = Service::new(routers::root())
         .hoop(hoops::cors_hoop());
-    println!("🔄 listen on {}", &config.listen_addr);
+    println!("🔄 listen on {}", config.listen_addr);
     //Acme support, automatically get TLS certificate from Let's Encrypt. For example, see https://github.com/salvo-rs/salvo/blob/main/examples/acme-http01-quinn/src/main.rs
     if let Some(tls) = &config.tls {
         let listen_addr = &config.listen_addr;

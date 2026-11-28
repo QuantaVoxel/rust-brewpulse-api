@@ -1,3 +1,5 @@
+use std::sync::Once;
+
 use anyhow::Result;
 use jsonwebtoken::{decode, Algorithm, DecodingKey, EncodingKey, Validation};
 use salvo::jwt_auth::{ConstDecoder, CookieFinder, HeaderFinder, QueryFinder};
@@ -7,6 +9,14 @@ use time::{Duration, OffsetDateTime};
 
 use crate::config::{self, JwtConfig};
 
+static CRYPTO_INIT: Once = Once::new();
+
+fn ensure_crypto_provider() {
+    CRYPTO_INIT.call_once(|| {
+        let _ = jsonwebtoken::crypto::rust_crypto::DEFAULT_PROVIDER.install_default();
+    });
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct JwtClaims {
     uid: String,
@@ -14,6 +24,7 @@ pub struct JwtClaims {
 }
 
 pub fn auth_hoop(config: &JwtConfig) -> JwtAuth<JwtClaims, ConstDecoder> {
+    ensure_crypto_provider();
     JwtAuth::new(ConstDecoder::from_secret(
         config.secret.to_owned().as_bytes(),
     ))
@@ -26,6 +37,7 @@ pub fn auth_hoop(config: &JwtConfig) -> JwtAuth<JwtClaims, ConstDecoder> {
 }
 
 pub fn get_token(uid: impl Into<String>) -> Result<(String, i64)> {
+    ensure_crypto_provider();
     let exp = OffsetDateTime::now_utc() + Duration::seconds(config::get().jwt.expiry);
     let claim = JwtClaims {
         uid: uid.into(),
@@ -41,6 +53,7 @@ pub fn get_token(uid: impl Into<String>) -> Result<(String, i64)> {
 
 #[allow(dead_code)]
 pub fn decode_token(token: &str) -> bool {
+    ensure_crypto_provider();
     let validation = Validation::new(Algorithm::HS256);
     decode::<JwtClaims>(
         token,

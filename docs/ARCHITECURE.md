@@ -50,11 +50,13 @@ brewery-backend/
     ├── error.rs                # Unified AppError -> HTTP StatusError + OpenAPI EndpointOutRegister
     ├── config/                 # dotenvy + Figment ServerConfig, DbConfig, LogConfig, JwtConfig, TlsConfig
     ├── db/                     # Global OnceLock<DatabaseConnection> pool initialization
+    ├── dtos/                   # Request/response/filter DTOs (ToSchema, ToParameters, Validate)
     ├── hoops/                  # Salvo middleware: jwt.rs (auth_hoop), cors.rs (cors_hoop)
-    ├── utils/                  # Password hashing/verification (Argon2) and shared helpers
+    ├── utils/                  # Password hashing/verification (Argon2) and validation helpers
     ├── entities/               # SeaORM DeriveEntityModel structs & Relations (1:1 mapping to DB tables)
-    ├── models/                 # Shared API DTOs (pagination, filters, traceability aggregates, SafeUser)
-    └── routers/                # Salvo Router tree & #[endpoint] handlers grouped by domain module
+    ├── services/               # Business logic, pagination/sorting, and SeaORM transactions
+    ├── handlers/               # Thin #[endpoint] HTTP adapters (extract -> validate -> service)
+    └── routers/                # Pure Salvo Router trees & OpenAPI/Scalar mounting
 ```
 
 ### Existing Core Components

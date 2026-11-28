@@ -35,16 +35,16 @@ The goal of this plan is to implement all **32 Brewery Production Database table
 
 Create ordered SeaORM migrations in `migration/src/` mirroring [SCHEME.dbml](./SCHEME.dbml) exactly, with `INTEGER` identity primary keys, foreign keys, `CHECK` constraints, and FK indexes:
 
-- [ ] **Migration 002 — Operations & Assets**: `breweries`, `departments`, `employees`, `equipment_types`, `equipment`, `maintenance_logs`.
-- [ ] **Migration 003 — Inventory & Suppliers**: `ingredient_categories`, `ingredients`, `suppliers`, `inventory_lots`.
-- [ ] **Migration 004 — Recipes & Yeast**: `beer_styles`, `recipes`, `recipe_ingredients`, `yeast_strains`, `yeast_generations`.
-- [ ] **Migration 005 — Production & Cellar**: `batches`, `brewhouse_logs`, `fermentation_logs`, `dry_hopping_logs`, `bright_tank_logs`, `waste_logs`.
-- [ ] **Migration 006 — Quality & Sensory**: `quality_parameters`, `lab_tests`, `sensory_panels`, `sensory_results`.
-- [ ] **Migration 007 — Packaging, Sales & Shipments**: `packaging_types`, `packaging_runs`, `packaged_inventory`, `customers`, `sales_orders`, `sales_order_items`, `shipments`.
-- [ ] **Migration 008 — Indexes & Check Constraints**:
+- [x] **Migration 002 — Operations & Assets**: `breweries`, `departments`, `employees`, `equipment_types`, `equipment`, `maintenance_logs`.
+- [x] **Migration 003 — Inventory & Suppliers**: `ingredient_categories`, `ingredients`, `suppliers`, `inventory_lots`.
+- [x] **Migration 004 — Recipes & Yeast**: `beer_styles`, `recipes`, `recipe_ingredients`, `yeast_strains`, `yeast_generations`.
+- [x] **Migration 005 — Production & Cellar**: `batches`, `brewhouse_logs`, `fermentation_logs`, `dry_hopping_logs`, `bright_tank_logs`, `waste_logs`.
+- [x] **Migration 006 — Quality & Sensory**: `quality_parameters`, `lab_tests`, `sensory_panels`, `sensory_results`.
+- [x] **Migration 007 — Packaging, Sales & Shipments**: `packaging_types`, `packaging_runs`, `packaged_inventory`, `customers`, `sales_orders`, `sales_order_items`, `shipments`.
+- [x] **Migration 008 — Indexes & Check Constraints**:
   - B-tree indexes on all 37 FK columns (especially `batch_id`, `vessel_id`, `ingredient_id`, `lot_id`, `order_id`, `packaged_inventory_id`).
   - Check constraints: positive `capacity_gallons`, `volume_gallons`, `amount`, `quantity_received`, `quantity_packaged`, `quantity_ordered`, `unit_price >= 0`, `cost >= 0`, `quantity_available >= 0`, `expiration_date >= received_date`, valid `sensory_results` scores.
-- [ ] **Entity Generation**: Generate/write SeaORM entities in `src/entities/` with complete `Relation` enums and `Related<T>` implementations.
+- [x] **Entity Generation**: Generate/write SeaORM entities in `src/entities/` with complete `Relation` enums and `Related<T>` implementations.
 
 **Exit Criteria**: `sea-orm-cli migrate up` and `migrate down` succeed cleanly against PostgreSQL; all 32 entities compile cleanly.
 
@@ -53,12 +53,12 @@ Create ordered SeaORM migrations in `migration/src/` mirroring [SCHEME.dbml](./S
 ## Phase 2: Core Operations, Staffing & Asset APIs
 
 Implement routers & `#[endpoint]` CRUD + nested routes for:
-- [ ] `/api/v1/breweries` (nested: `/departments`, `/equipment`)
-- [ ] `/api/v1/departments` (filter: `brewery_id`; nested: `/employees`)
-- [ ] `/api/v1/employees` (filter: `department_id`; nested: `/maintenance-logs`, `/lab-tests`, `/sensory-results`, `/waste-logs`)
-- [ ] `/api/v1/equipment-types` (nested: `/equipment`)
-- [ ] `/api/v1/equipment` (filters: `brewery_id`, `type_id`; nested: `/fermentation-logs`, `/bright-tank-logs`, `/maintenance-logs`)
-- [ ] `/api/v1/maintenance-logs` (filters: `equipment_id`, `employee_id`, date range)
+- [x] `/api/v1/breweries` (nested: `/departments`, `/equipment`)
+- [x] `/api/v1/departments` (filter: `brewery_id`; nested: `/employees`)
+- [x] `/api/v1/employees` (filter: `department_id`; nested: `/maintenance-logs`, `/lab-tests`, `/sensory-results`, `/waste-logs`)
+- [x] `/api/v1/equipment-types` (nested: `/equipment`)
+- [x] `/api/v1/equipment` (filters: `brewery_id`, `type_id`; nested: `/fermentation-logs`, `/bright-tank-logs`, `/maintenance-logs`)
+- [x] `/api/v1/maintenance-logs` (filters: `equipment_id`, `employee_id`, date range)
 
 **Exit Criteria**: Full CRUD + filtering + nested list endpoints visible in `/scalar` and tested.
 

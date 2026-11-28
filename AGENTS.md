@@ -76,11 +76,13 @@ brewery-backend/
 └── src/
     ├── config/         # Environment configuration (dotenvy + Figment)
     ├── db/             # SeaORM connection pool
+    ├── dtos/           # Request/response/filter DTOs (ToSchema, ToParameters, Validate)
     ├── entities/       # SeaORM entities & relations
+    ├── handlers/       # Thin Salvo #[endpoint] HTTP handlers
     ├── hoops/          # Salvo middleware (JWT auth, CORS)
-    ├── models/         # Request/response DTOs
-    ├── routers/        # API route handlers (#[endpoint])
-    ├── utils/          # Password hashing & helpers
+    ├── routers/        # Pure Salvo Router trees & OpenAPI/Scalar mounting
+    ├── services/       # Business logic & SeaORM persistence
+    ├── utils/          # Password hashing & validation helpers
     ├── error.rs        # Unified AppError
     └── main.rs         # Server bootstrap & graceful shutdown
 ```

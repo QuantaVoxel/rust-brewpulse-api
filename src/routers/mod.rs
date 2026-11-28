@@ -1,12 +1,10 @@
 use salvo::oapi::ToSchema;
 use salvo::prelude::*;
 
-mod auth;
-mod demo;
-mod health;
-mod user;
+mod v1;
 
-use crate::models::{PaginatedResponse, SafeUser};
+use crate::dtos::{PaginatedResponse, SafeUser};
+use crate::handlers::{auth, demo, health, user};
 use crate::{config, hoops};
 
 pub fn root() -> Router {
@@ -30,7 +28,8 @@ pub fn root() -> Router {
                 )
                 .push(
                     Router::with_path("v1")
-                        .hoop(hoops::auth_hoop(&config::get().jwt)),
+                        .hoop(hoops::auth_hoop(&config::get().jwt))
+                        .push(v1::router()),
                 ),
         );
     let mut doc = OpenApi::new("Brewery Production API", "0.1.1").merge_router(&router);

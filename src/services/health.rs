@@ -1,30 +1,21 @@
 use salvo::http::StatusError;
-use salvo::prelude::*;
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
-use serde::Serialize;
 
-use crate::{db, json_ok, AppError, JsonResult};
+use crate::dtos::health::HealthResponse;
+use crate::{db, AppError, AppResult};
 
-#[derive(Serialize, ToSchema, Debug)]
-pub struct HealthResponse {
-    pub status: String,
-    pub database: String,
-}
-
-#[endpoint(tags("health"))]
-pub async fn health_check() -> JsonResult<HealthResponse> {
+pub async fn check_health() -> AppResult<HealthResponse> {
     let conn = db::pool();
     conn.query_one(Statement::from_string(DbBackend::Postgres, "SELECT 1"))
         .await
         .map_err(|err| {
             tracing::error!(error = ?err, "health check database query failed");
             AppError::HttpStatus(
-                StatusError::service_unavailable()
-                    .brief("Database connectivity check failed"),
+                StatusError::service_unavailable().brief("Database connectivity check failed"),
             )
         })?;
 
-    json_ok(HealthResponse {
+    Ok(HealthResponse {
         status: "ok".to_owned(),
         database: "ok".to_owned(),
     })

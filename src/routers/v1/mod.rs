@@ -5,6 +5,7 @@ pub mod formulation;
 pub mod inventory;
 pub mod operations;
 pub mod production;
+pub mod quality;
 
 use crate::{config, hoops};
 
@@ -16,4 +17,5 @@ pub fn router() -> Router {
         .push(inventory::router())
         .push(formulation::router())
         .push(production::router())
+        .push(quality::router())
 }

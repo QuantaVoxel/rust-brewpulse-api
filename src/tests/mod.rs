@@ -16,6 +16,9 @@ use crate::dtos::v1::production::brewhouse_logs::CreateBrewhouseLogRequest;
 use crate::dtos::v1::production::fermentation_logs::{
     BulkCreateFermentationLogsRequest, CreateFermentationLogRequest,
 };
+use crate::dtos::v1::quality::quality_parameters::CreateQualityParameterRequest;
+use crate::dtos::v1::quality::sensory_panels::CreateSensoryPanelRequest;
+use crate::dtos::v1::quality::sensory_results::CreateSensoryResultRequest;
 use crate::{config, db, hoops::jwt, routers};
 
 static INIT_CONFIG: Once = Once::new();
@@ -567,4 +570,169 @@ async fn test_phase4_production_and_bulk_fermentation() {
         .send(&service)
         .await;
     assert_eq!(fk_fail_bulk.status_code, Some(StatusCode::CONFLICT));
+}
+
+#[tokio::test]
+async fn test_openapi_spec_and_auth_guard_phase5() {
+    init_test_config();
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+
+    for path in [
+        "/api/v1/quality-parameters",
+        "/api/v1/lab-tests",
+        "/api/v1/sensory-panels",
+        "/api/v1/sensory-results",
+    ] {
+        let unauth_res = TestClient::get(format!("{base}{path}")).send(&service).await;
+        assert_eq!(unauth_res.status_code, Some(StatusCode::UNAUTHORIZED));
+    }
+
+    let mut oapi_res = TestClient::get(format!("{base}/api-doc/openapi.json"))
+        .send(&service)
+        .await;
+    assert_eq!(oapi_res.status_code, Some(StatusCode::OK));
+    let spec = oapi_res.take_string().await.unwrap();
+
+    for expected_path in [
+        "/api/v1/quality-parameters",
+        "/api/v1/quality-parameters/{id}",
+        "/api/v1/quality-parameters/{id}/lab-tests",
+        "/api/v1/lab-tests",
+        "/api/v1/lab-tests/{id}",
+        "/api/v1/sensory-panels",
+        "/api/v1/sensory-panels/{id}",
+        "/api/v1/sensory-panels/{id}/sensory-results",
+        "/api/v1/sensory-results",
+        "/api/v1/sensory-results/{id}",
+    ] {
+        assert!(
+            spec.contains(&format!("\"{expected_path}\"")),
+            "OpenAPI spec missing Phase 5 path: {expected_path}"
+        );
+    }
+
+    for expected_schema in [
+        "QualityParameterResponse",
+        "CreateQualityParameterRequest",
+        "LabTestResponse",
+        "CreateLabTestRequest",
+        "SensoryPanelResponse",
+        "CreateSensoryPanelRequest",
+        "SensoryResultResponse",
+        "CreateSensoryResultRequest",
+    ] {
+        assert!(
+            spec.contains(expected_schema),
+            "OpenAPI spec missing Phase 5 schema: {expected_schema}"
+        );
+    }
+}
+
+#[test]
+fn test_phase5_dto_domain_validations() {
+    let bad_param = CreateQualityParameterRequest {
+        name: "   ".into(),
+        min_acceptable: Decimal::from_str("4.0000").unwrap(),
+        max_acceptable: Decimal::from_str("4.6000").unwrap(),
+    };
+    assert!(bad_param.validate().is_err());
+
+    let bad_panel = CreateSensoryPanelRequest {
+        batch_id: 1,
+        panel_date: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+        overall_rating: Some(Decimal::from_str("100.0").unwrap()),
+    };
+    assert!(bad_panel.validate().is_err());
+
+    let valid_panel = CreateSensoryPanelRequest {
+        batch_id: 1,
+        panel_date: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+        overall_rating: None,
+    };
+    assert!(valid_panel.validate().is_ok());
+
+    let bad_result_score = CreateSensoryResultRequest {
+        panel_id: 1,
+        employee_id: 1,
+        score: 101,
+        aroma_score: 80,
+        flavor_score: 80,
+        appearance_score: 80,
+        notes: "Clean finish".into(),
+    };
+    assert!(bad_result_score.validate().is_err());
+
+    let bad_result_notes = CreateSensoryResultRequest {
+        panel_id: 1,
+        employee_id: 1,
+        score: 85,
+        aroma_score: 80,
+        flavor_score: 85,
+        appearance_score: 90,
+        notes: "   ".into(),
+    };
+    assert!(bad_result_notes.validate().is_err());
+
+    let valid_result = CreateSensoryResultRequest {
+        panel_id: 1,
+        employee_id: 1,
+        score: 85,
+        aroma_score: 80,
+        flavor_score: 85,
+        appearance_score: 90,
+        notes: "Crisp citrus aroma".into(),
+    };
+    assert!(valid_result.validate().is_ok());
+}
+
+#[tokio::test]
+#[ignore = "requires running PostgreSQL instance"]
+async fn test_phase5_qa_and_sensory_workflows() {
+    init_test_config();
+    db::init(&config::get().db).await;
+
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let auth_header = format!("Bearer {token}");
+
+    // Invalid quality parameter bounds (min > max) -> 400
+    let bad_param = TestClient::post(format!("{base}/api/v1/quality-parameters"))
+        .add_header("authorization", &auth_header, true)
+        .json(&json!({
+            "name": "Invalid pH",
+            "min_acceptable": "5.0000",
+            "max_acceptable": "4.0000"
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(bad_param.status_code, Some(StatusCode::BAD_REQUEST));
+
+    let mut param_res = TestClient::post(format!("{base}/api/v1/quality-parameters"))
+        .add_header("authorization", &auth_header, true)
+        .json(&json!({
+            "name": "Finished Beer pH",
+            "min_acceptable": "4.1000",
+            "max_acceptable": "4.5000"
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(param_res.status_code, Some(StatusCode::CREATED));
+    let param_id = param_res.take_json::<Value>().await.unwrap()["id"]
+        .as_i64()
+        .unwrap();
+
+    // Cleanup
+    let del = TestClient::delete(format!("{base}/api/v1/quality-parameters/{param_id}"))
+        .add_header("authorization", &auth_header, true)
+        .send(&service)
+        .await;
+    assert_eq!(del.status_code, Some(StatusCode::OK));
 }

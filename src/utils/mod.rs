@@ -97,3 +97,12 @@ pub fn validate_carbonation_decimal(val: &Decimal) -> Result<(), ValidationError
     }
     Ok(())
 }
+
+/// Validates sensory panel overall rating stored as `DECIMAL(3,1)` (`0 <= val <= 99.9`).
+pub fn validate_sensory_rating_decimal(val: &Decimal) -> Result<(), ValidationError> {
+    let max_rating = Decimal::new(999, 1);
+    if *val < Decimal::ZERO || *val > max_rating {
+        return Err(ValidationError::new("invalid_sensory_rating_range"));
+    }
+    Ok(())
+}

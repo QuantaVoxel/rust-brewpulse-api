@@ -112,15 +112,15 @@ Implement QA parameter thresholds, lab tests, and tasting panels:
 ## Phase 6: Packaging, Sales Orders & Shipments APIs
 
 Implement packaging runs, transactional inventory adjustments, and sales logistics:
-- [ ] `/api/v1/packaging-types` (nested: `/packaging-runs`)
-- [ ] `/api/v1/packaging-runs` (filters: `batch_id`, `packaging_type_id`; nested: `/packaged-inventories`):
+- [x] `/api/v1/packaging-types` (nested: `/packaging-runs`)
+- [x] `/api/v1/packaging-runs` (filters: `batch_id`, `packaging_type_id`; nested: `/packaged-inventories`):
   - Support transactional creation/allocation into `packaged_inventory`.
-- [ ] `/api/v1/packaged-inventory` (filters: `packaging_run_id`, `warehouse_location`, `in_stock`)
-- [ ] `/api/v1/customers` (nested: `/sales-orders`)
-- [ ] `/api/v1/sales-orders` (filter: `customer_id`; nested: `/items`, `/shipments`):
+- [x] `/api/v1/packaged-inventory` (filters: `packaging_run_id`, `warehouse_location`, `in_stock`)
+- [x] `/api/v1/customers` (nested: `/sales-orders`)
+- [x] `/api/v1/sales-orders` (filter: `customer_id`; nested: `/items`, `/shipments`):
   - Transactional order creation with line items that verifies & decrements `packaged_inventory.quantity_available` atomically and computes `total_amount`.
-- [ ] `/api/v1/sales-order-items` (filters: `order_id`, `packaged_inventory_id`) — transactional stock adjustment on create/update/delete.
-- [ ] `/api/v1/shipments` (filters: `order_id`, `carrier`)
+- [x] `/api/v1/sales-order-items` (filters: `order_id`, `packaged_inventory_id`) — transactional stock adjustment on create/update/delete.
+- [x] `/api/v1/shipments` (filters: `order_id`, `carrier`)
 
 **Exit Criteria**: Concurrent order placement cannot oversell `packaged_inventory.quantity_available`.
 

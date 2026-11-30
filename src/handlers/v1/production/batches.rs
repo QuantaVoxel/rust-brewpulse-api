@@ -12,8 +12,10 @@ use crate::dtos::v1::production::dry_hopping_logs::DryHoppingLogResponse;
 use crate::dtos::v1::production::fermentation_logs::FermentationLogResponse;
 use crate::dtos::v1::production::waste_logs::WasteLogResponse;
 use crate::dtos::v1::quality::{LabTestResponse, SensoryPanelResponse};
+use crate::dtos::v1::traceability::{BatchAuditResponse, BatchTraceResponse};
 use crate::dtos::{PaginatedResponse, PaginationQuery};
 use crate::services::v1::production::batches as service;
+use crate::services::v1::traceability as trace_service;
 use crate::{empty_ok, json_ok, EmptyResult, JsonResult};
 
 #[endpoint(tags("batches"))]
@@ -115,4 +117,14 @@ pub async fn list_batch_packaging_runs(
     query: PaginationQuery,
 ) -> JsonResult<PaginatedResponse<PackagingRunResponse>> {
     json_ok(service::list_packaging_runs(id.into_inner(), &query).await?)
+}
+
+#[endpoint(tags("batches"))]
+pub async fn trace_batch(id: PathParam<i32>) -> JsonResult<BatchTraceResponse> {
+    json_ok(trace_service::get_batch_trace(id.into_inner()).await?)
+}
+
+#[endpoint(tags("batches"))]
+pub async fn audit_batch(id: PathParam<i32>) -> JsonResult<BatchAuditResponse> {
+    json_ok(trace_service::get_batch_audit(id.into_inner()).await?)
 }

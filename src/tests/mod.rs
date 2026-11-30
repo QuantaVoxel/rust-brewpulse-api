@@ -910,3 +910,88 @@ async fn test_phase6_packaging_and_sales_concurrency() {
         .await;
     assert_eq!(del.status_code, Some(StatusCode::OK));
 }
+
+#[tokio::test]
+async fn test_openapi_spec_and_auth_guard_phase7() {
+    init_test_config();
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+
+    for path in [
+        "/api/v1/batches/1/trace",
+        "/api/v1/batches/1/audit",
+        "/api/v1/packaged-inventory/1/trace",
+        "/api/v1/inventory-lots/expiring",
+    ] {
+        let unauth_res = TestClient::get(format!("{base}{path}")).send(&service).await;
+        assert_eq!(unauth_res.status_code, Some(StatusCode::UNAUTHORIZED));
+    }
+
+    let scalar_res = TestClient::get(format!("{base}/scalar")).send(&service).await;
+    assert_eq!(scalar_res.status_code, Some(StatusCode::OK));
+
+    let mut oapi_res = TestClient::get(format!("{base}/api-doc/openapi.json"))
+        .send(&service)
+        .await;
+    assert_eq!(oapi_res.status_code, Some(StatusCode::OK));
+    let spec = oapi_res.take_string().await.unwrap();
+
+    for expected_path in [
+        "/api/v1/batches/{id}/trace",
+        "/api/v1/batches/{id}/audit",
+        "/api/v1/packaged-inventory/{id}/trace",
+        "/api/v1/inventory-lots/expiring",
+    ] {
+        assert!(
+            spec.contains(&format!("\"{expected_path}\"")),
+            "OpenAPI spec missing Phase 7 path: {expected_path}"
+        );
+    }
+
+    for expected_schema in [
+        "BatchTraceResponse",
+        "PackagedInventoryTraceResponse",
+        "BatchAuditResponse",
+        "TraceRecipeDetail",
+        "TraceDryHoppingAddition",
+        "BatchAuditTargets",
+        "BatchAuditActuals",
+        "BatchAuditQaSummary",
+        "BatchAuditWasteSummary",
+    ] {
+        assert!(
+            spec.contains(expected_schema),
+            "OpenAPI spec missing Phase 7 schema: {expected_schema}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires running PostgreSQL instance"]
+async fn test_phase7_traceability_and_audit_workflows() {
+    init_test_config();
+    db::init(&config::get().db).await;
+
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let auth_header = format!("Bearer {token}");
+
+    for path in [
+        "/api/v1/batches/9999999/trace",
+        "/api/v1/batches/9999999/audit",
+        "/api/v1/packaged-inventory/9999999/trace",
+    ] {
+        let res = TestClient::get(format!("{base}{path}"))
+            .add_header("authorization", &auth_header, true)
+            .send(&service)
+            .await;
+        assert_eq!(res.status_code, Some(StatusCode::NOT_FOUND));
+    }
+}

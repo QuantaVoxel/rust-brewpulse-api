@@ -14,6 +14,7 @@ pub fn router() -> Router {
                 .push(
                     Router::with_path("sales-order-items")
                         .get(h::list_packaged_inventory_order_items),
-                ),
+                )
+                .push(Router::with_path("trace").get(h::trace_packaged_inventory)),
         )
 }

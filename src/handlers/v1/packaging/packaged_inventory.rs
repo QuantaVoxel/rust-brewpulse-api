@@ -7,8 +7,10 @@ use crate::dtos::v1::packaging::packaged_inventory::{
     UpdatePackagedInventoryRequest,
 };
 use crate::dtos::v1::sales::sales_order_items::SalesOrderItemResponse;
+use crate::dtos::v1::traceability::PackagedInventoryTraceResponse;
 use crate::dtos::{PaginatedResponse, PaginationQuery};
 use crate::services::v1::packaging::packaged_inventory as service;
+use crate::services::v1::traceability as trace_service;
 use crate::{empty_ok, json_ok, EmptyResult, JsonResult};
 
 #[endpoint(tags("packaged-inventory"))]
@@ -54,4 +56,11 @@ pub async fn list_packaged_inventory_order_items(
     query: PaginationQuery,
 ) -> JsonResult<PaginatedResponse<SalesOrderItemResponse>> {
     json_ok(service::list_sales_order_items(id.into_inner(), &query).await?)
+}
+
+#[endpoint(tags("packaged-inventory"))]
+pub async fn trace_packaged_inventory(
+    id: PathParam<i32>,
+) -> JsonResult<PackagedInventoryTraceResponse> {
+    json_ok(trace_service::get_packaged_inventory_trace(id.into_inner()).await?)
 }

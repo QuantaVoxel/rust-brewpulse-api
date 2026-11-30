@@ -18,6 +18,8 @@ pub fn router() -> Router {
                 .push(Router::with_path("waste-logs").get(h::list_batch_waste_logs))
                 .push(Router::with_path("lab-tests").get(h::list_batch_lab_tests))
                 .push(Router::with_path("sensory-panels").get(h::list_batch_sensory_panels))
-                .push(Router::with_path("packaging-runs").get(h::list_batch_packaging_runs)),
+                .push(Router::with_path("packaging-runs").get(h::list_batch_packaging_runs))
+                .push(Router::with_path("trace").get(h::trace_batch))
+                .push(Router::with_path("audit").get(h::audit_batch)),
         )
 }

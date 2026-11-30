@@ -6,3 +6,4 @@ pub mod packaging;
 pub mod production;
 pub mod quality;
 pub mod sales;
+pub mod traceability;

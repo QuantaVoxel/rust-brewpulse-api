@@ -44,25 +44,48 @@ where
     Ok(select.order_by(col, order))
 }
 
-/// Validates pagination, applies whitelisted sorting, counts total rows, and fetches the requested page.
-pub async fn paginate_select<E, C>(
+/// Validates pagination, applies whitelisted sorting, counts total rows, and maps rows to DTO `R`.
+pub async fn paginate_select<E, C, R>(
     select: Select<E>,
     query: &PaginationQuery,
     default_col: C,
     default_order: Order,
     whitelist: &[(&str, C)],
     conn: &DatabaseConnection,
-) -> AppResult<PaginatedResponse<E::Model>>
+) -> AppResult<PaginatedResponse<R>>
 where
     E: EntityTrait,
-    E::Model: ToSchema + Sync + 'static,
+    E::Model: Sync + 'static,
     C: ColumnTrait + Copy,
+    R: From<E::Model> + ToSchema + 'static,
 {
     query.validate()?;
     let sorted = apply_sort(select, query.sort.as_deref(), default_col, default_order, whitelist)?;
+    paginate_sorted(sorted, query, conn).await
+}
+
+/// Validates pagination, counts total rows on an already-sorted `Select<E>`, and maps rows to DTO `R`.
+pub async fn paginate_sorted<E, R>(
+    sorted: Select<E>,
+    query: &PaginationQuery,
+    conn: &DatabaseConnection,
+) -> AppResult<PaginatedResponse<R>>
+where
+    E: EntityTrait,
+    E::Model: Sync + 'static,
+    R: From<E::Model> + ToSchema + 'static,
+{
+    query.validate()?;
     let total = sorted.clone().count(conn).await?;
     let limit = query.limit();
-    let data = sorted.offset(query.offset()).limit(limit).all(conn).await?;
+    let data = sorted
+        .offset(query.offset())
+        .limit(limit)
+        .all(conn)
+        .await?
+        .into_iter()
+        .map(R::from)
+        .collect();
     Ok(PaginatedResponse::new(data, total, query.page, limit))
 }
 

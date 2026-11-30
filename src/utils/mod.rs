@@ -54,3 +54,19 @@ pub fn validate_non_negative_decimal(val: &Decimal) -> Result<(), ValidationErro
     }
     Ok(())
 }
+
+/// Validates gravity values stored as `DECIMAL(4,3)` (`0 < val < 10`).
+pub fn validate_gravity_decimal(val: &Decimal) -> Result<(), ValidationError> {
+    if *val <= Decimal::ZERO || *val >= Decimal::TEN {
+        return Err(ValidationError::new("invalid_gravity_range"));
+    }
+    Ok(())
+}
+
+/// Validates percentage values stored as `DECIMAL(4,2)` (`0 <= val < 100`).
+pub fn validate_percentage_decimal(val: &Decimal) -> Result<(), ValidationError> {
+    if *val < Decimal::ZERO || *val >= Decimal::ONE_HUNDRED {
+        return Err(ValidationError::new("invalid_percentage_range"));
+    }
+    Ok(())
+}

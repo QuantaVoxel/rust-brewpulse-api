@@ -1,4 +1,5 @@
-use salvo::http::{ParseError, StatusCode, StatusError};
+use salvo::catcher::Catcher;
+use salvo::http::{ParseError, ResBody, StatusCode, StatusError};
 use salvo::oapi::{self, EndpointOutRegister, ToSchema};
 use salvo::prelude::*;
 use sea_orm::{DbErr, RuntimeErr};
@@ -95,9 +96,9 @@ fn map_db_err(err: DbErr) -> StatusError {
                     "23502" => StatusError::bad_request()
                         .brief("Missing required field")
                         .detail(msg),
-                    // invalid_text_representation
-                    "22P02" => StatusError::bad_request()
-                        .brief("Invalid input syntax")
+                    // invalid_text_representation / numeric_value_out_of_range
+                    "22P02" | "22003" => StatusError::bad_request()
+                        .brief("Invalid input value or out of numeric range")
                         .detail(msg),
                     _ => {
                         tracing::error!(error = ?err, pg_code = %code, "database error");
@@ -114,6 +115,50 @@ fn map_db_err(err: DbErr) -> StatusError {
             StatusError::internal_server_error().brief("Database error")
         }
     }
+}
+
+fn render_status_error_json(res: &mut Response, err: &StatusError) {
+    res.status_code(err.code);
+    res.render(Json(ErrorEnvelope {
+        error: ErrorBody {
+            code: err.code.as_u16(),
+            name: &err.name,
+            brief: &err.brief,
+            detail: err.detail.as_deref(),
+        },
+    }));
+}
+
+#[handler]
+async fn json_error_catcher(res: &mut Response, ctrl: &mut FlowCtrl) {
+    match &res.body {
+        ResBody::Once(_) | ResBody::Chunks(_) => {
+            ctrl.skip_rest();
+            return;
+        }
+        ResBody::Error(err) => {
+            let err_snapshot = StatusError::from_code(err.code)
+                .unwrap_or_else(StatusError::internal_server_error)
+                .brief(err.brief.clone());
+            let err_snapshot = if let Some(detail) = &err.detail {
+                err_snapshot.detail(detail.clone())
+            } else {
+                err_snapshot
+            };
+            render_status_error_json(res, &err_snapshot);
+        }
+        _ => {
+            let status = res.status_code.unwrap_or(StatusCode::NOT_FOUND);
+            let err = StatusError::from_code(status)
+                .unwrap_or_else(StatusError::internal_server_error);
+            render_status_error_json(res, &err);
+        }
+    }
+    ctrl.skip_rest();
+}
+
+pub fn json_catcher() -> Catcher {
+    Catcher::default().hoop(json_error_catcher)
 }
 
 #[async_trait]
@@ -145,15 +190,7 @@ impl Writer for AppError {
                 StatusError::internal_server_error().brief("Internal server error")
             }
         };
-        res.status_code(data.code);
-        res.render(Json(ErrorEnvelope {
-            error: ErrorBody {
-                code: data.code.as_u16(),
-                name: &data.name,
-                brief: &data.brief,
-                detail: data.detail.as_deref(),
-            },
-        }));
+        render_status_error_json(res, &data);
     }
 }
 

@@ -67,15 +67,15 @@ Implement routers & `#[endpoint]` CRUD + nested routes for:
 ## Phase 3: Inventory, Suppliers, Recipes & Yeast APIs
 
 Implement routers & `#[endpoint]` CRUD + domain validations for:
-- [ ] `/api/v1/ingredient-categories` (nested: `/ingredients`)
-- [ ] `/api/v1/ingredients` (filter: `category_id`; nested: `/inventory-lots`, `/recipe-ingredients`)
-- [ ] `/api/v1/suppliers` (nested: `/inventory-lots`)
-- [ ] `/api/v1/inventory-lots` (filters: `ingredient_id`, `supplier_id`, `expiring_before`; default FIFO sorting option by `received_date` / `expiration_date`; nested: `/dry-hopping-logs`)
-- [ ] `/api/v1/beer-styles` (nested: `/recipes`)
-- [ ] `/api/v1/recipes` (filter: `style_id`; nested: `/batches`, `/recipe-ingredients`)
-- [ ] `/api/v1/recipe-ingredients` (filters: `recipe_id`, `ingredient_id`)
-- [ ] `/api/v1/yeast-strains` (nested: `/yeast-generations`)
-- [ ] `/api/v1/yeast-generations` (filter: `yeast_strain_id`; nested: `/batches`)
+- [x] `/api/v1/ingredient-categories` (nested: `/ingredients`)
+- [x] `/api/v1/ingredients` (filter: `category_id`; nested: `/inventory-lots`, `/recipe-ingredients`)
+- [x] `/api/v1/suppliers` (nested: `/inventory-lots`)
+- [x] `/api/v1/inventory-lots` (filters: `ingredient_id`, `supplier_id`, `expiring_before`; default FIFO sorting option by `received_date` / `expiration_date`; nested: `/dry-hopping-logs`, plus `/expiring`)
+- [x] `/api/v1/beer-styles` (nested: `/recipes`)
+- [x] `/api/v1/recipes` (filter: `style_id`; nested: `/batches`, `/recipe-ingredients`)
+- [x] `/api/v1/recipe-ingredients` (filters: `recipe_id`, `ingredient_id`)
+- [x] `/api/v1/yeast-strains` (nested: `/yeast-generations`)
+- [x] `/api/v1/yeast-generations` (filter: `yeast_strain_id`; nested: `/batches`)
 
 **Exit Criteria**: Recipe BOM management, FIFO lot queries, and yeast generation tracking verified.
 

@@ -128,13 +128,13 @@ Implement packaging runs, transactional inventory adjustments, and sales logisti
 
 ## Phase 7: Glass-to-Soil Traceability, Audits & Verification
 
-- [ ] **Traceability Endpoints**:
+- [x] **Traceability Endpoints**:
   - `GET /api/v1/batches/{batchId}/trace` — full forward/backward trace (recipe, style, yeast, logs, hop lots + suppliers, QA, waste, packaging).
   - `GET /api/v1/packaged-inventory/{packagedInventoryId}/trace` — glass-to-soil trace starting from a packaged lot ID.
-- [ ] **Operational Audit Endpoints**:
+- [x] **Operational Audit Endpoints**:
   - `GET /api/v1/batches/{batchId}/audit` — target recipe metrics vs. brewhouse, fermentation, and lab actuals + waste summary.
   - `GET /api/v1/inventory-lots/expiring` — FIFO expiry watch list.
-- [ ] **Automated Test Suite**:
+- [x] **Automated Test Suite**:
   - Salvo `TestClient` integration tests for auth, validation errors (`400`), missing resources (`404`), CRUD, transactional inventory decrement/rollback, and batch traceability.
-- [ ] **Final Verification**:
+- [x] **Final Verification**:
   - Run `cargo clippy`, `cargo test`, and inspect `/api-doc/openapi.json` & `/scalar` completeness.

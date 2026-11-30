@@ -19,7 +19,7 @@ The goal of this plan is to implement all **32 Brewery Production Database table
   - Map `AppError::Validation` and `AppError::HttpParse` to `400 Bad Request`.
   - Map missing records (`NotFound` / `DbErr::RecordNotFound`) to `404 Not Found`.
   - Map PostgreSQL unique / FK constraint violations (`23505`, `23503`, `23514`) to `409 Conflict` / `400 Bad Request` with safe messages.
-- [x] **Shared Pagination & Response DTOs (`src/models/mod.rs`)**:
+- [x] **Shared Pagination & Response DTOs (`src/dtos/`)**:
   - Create generic `PaginatedResponse<T>` (`data`, `total`, `page`, `per_page`, `total_pages`).
   - Create reusable `PaginationQuery` (`page`, `per_page`, `sort`) extractor and safe column-sorting helper.
 - [x] **API Versioning Router (`src/routers/mod.rs`)**:
@@ -70,7 +70,7 @@ Implement routers & `#[endpoint]` CRUD + domain validations for:
 - [x] `/api/v1/ingredient-categories` (nested: `/ingredients`)
 - [x] `/api/v1/ingredients` (filter: `category_id`; nested: `/inventory-lots`, `/recipe-ingredients`)
 - [x] `/api/v1/suppliers` (nested: `/inventory-lots`)
-- [x] `/api/v1/inventory-lots` (filters: `ingredient_id`, `supplier_id`, `expiring_before`; default FIFO sorting option by `received_date` / `expiration_date`; nested: `/dry-hopping-logs`, plus `/expiring`)
+- [x] `/api/v1/inventory-lots` (filters: `ingredient_id`, `supplier_id`, `expiring_before`, `fifo`; default FIFO sorting option by `received_date` / `expiration_date`; nested: `/dry-hopping-logs`, plus `/expiring?before=`)
 - [x] `/api/v1/beer-styles` (nested: `/recipes`)
 - [x] `/api/v1/recipes` (filter: `style_id`; nested: `/batches`, `/recipe-ingredients`)
 - [x] `/api/v1/recipe-ingredients` (filters: `recipe_id`, `ingredient_id`)

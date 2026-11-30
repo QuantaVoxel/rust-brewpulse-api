@@ -161,9 +161,9 @@ All 32 Brewery Production Database tables follow consistent REST conventions und
 
 #### `inventory_lots` — `/api/v1/inventory-lots`
 - **Fields**: `id`, `ingredient_id` (int, FK), `supplier_id` (int, FK), `lot_number` (str), `quantity_received` (decimal 12,2), `received_date` (date), `expiration_date` (date)
-- **Filters**: `?ingredient_id=`, `?supplier_id=`
+- **Filters**: `?ingredient_id=`, `?supplier_id=`, `?expiring_before=YYYY-MM-DD`, `?fifo=true|false`
 - **Special / Nested**:
-  - `GET /api/v1/inventory-lots/expiring?before=YYYY-MM-DD` — Upcoming expiration audit
+  - `GET /api/v1/inventory-lots/expiring?before=YYYY-MM-DD&ingredient_id=&supplier_id=` — Upcoming expiration audit
   - `GET /api/v1/inventory-lots/{inventoryLotId}/dry-hopping-logs` (via `lot_id`)
 
 ---
@@ -225,6 +225,40 @@ All 32 Brewery Production Database tables follow consistent REST conventions und
 #### `fermentation_logs` — `/api/v1/fermentation-logs`
 - **Fields**: `id`, `batch_id` (int, FK), `vessel_id` (int, FK), `log_date` (timestamp), `temperature` (decimal 5,2), `gravity` (decimal 4,3), `ph` (decimal 3,2)
 - **Filters**: `?batch_id=`, `?vessel_id=`
+- **Special — Bulk IoT / Sensor Ingestion**:
+  - `POST /api/v1/fermentation-logs/bulk` — Atomic (all-or-nothing DB transaction) bulk creation of fermentation logs.
+  - **Request**:
+    ```json
+    {
+      "logs": [
+        {
+          "batch_id": 1,
+          "vessel_id": 4,
+          "log_date": "2026-11-30T14:00:00",
+          "temperature": "19.50",
+          "gravity": "1.018",
+          "ph": "4.35"
+        }
+      ]
+    }
+    ```
+  - **Response (`201 Created`)**:
+    ```json
+    {
+      "logs": [
+        {
+          "id": 101,
+          "batch_id": 1,
+          "vessel_id": 4,
+          "log_date": "2026-11-30T14:00:00",
+          "temperature": "19.50",
+          "gravity": "1.018",
+          "ph": "4.35"
+        }
+      ]
+    }
+    ```
+  - **Status Codes**: `201` (all logs inserted), `400` (empty `logs` array, validation error, or invalid payload — full rollback), `401`, `409` (FK constraint failure — full rollback).
 
 #### `dry_hopping_logs` — `/api/v1/dry-hopping-logs`
 - **Fields**: `id`, `batch_id` (int, FK), `lot_id` (int, FK), `amount` (decimal 10,2), `addition_date` (date)
@@ -250,16 +284,23 @@ All 32 Brewery Production Database tables follow consistent REST conventions und
 #### `lab_tests` — `/api/v1/lab-tests`
 - **Fields**: `id`, `batch_id` (int, FK), `parameter_id` (int, FK), `tester_id` (int, FK), `test_date` (timestamp), `measured_value` (decimal 10,4), `passed` (bool)
 - **Filters**: `?batch_id=`, `?parameter_id=`, `?tester_id=`, `?passed=`
+- **Business Rules**:
+  - `passed` is **optional** on `POST` and `PATCH /api/v1/lab-tests`. When omitted, the server auto-evaluates `passed = (min_acceptable <= measured_value <= max_acceptable)` against the referenced `quality_parameters` row.
+  - If `passed` is explicitly provided and contradicts the threshold evaluation, the request is rejected with `400 Bad Request`.
 
 #### `sensory_panels` — `/api/v1/sensory-panels`
 - **Fields**: `id`, `batch_id` (int, FK), `panel_date` (date), `overall_rating` (decimal 3,1)
 - **Filters**: `?batch_id=`
 - **Nested**:
   - `GET /api/v1/sensory-panels/{panelId}/sensory-results`
+- **Business Rules**:
+  - `overall_rating` is **optional** on `POST /api/v1/sensory-panels` and defaults to `0.00` (satisfying `NOT NULL`).
 
 #### `sensory_results` — `/api/v1/sensory-results`
 - **Fields**: `id`, `panel_id` (int, FK), `employee_id` (int, FK), `score` (int), `aroma_score` (int), `flavor_score` (int), `appearance_score` (int), `notes` (text)
 - **Filters**: `?panel_id=`, `?employee_id=`
+- **Business Rules**:
+  - Creating (`POST`), updating (`PATCH`), or deleting (`DELETE`) a `sensory_results` record automatically recalculates the parent `sensory_panels.overall_rating` inside the same DB transaction as the arithmetic mean of `sensory_results.score` for that `panel_id` (`0.0` if no results remain).
 
 ---
 
@@ -275,6 +316,8 @@ All 32 Brewery Production Database tables follow consistent REST conventions und
 - **Filters**: `?batch_id=`, `?packaging_type_id=`
 - **Nested**:
   - `GET /api/v1/packaging-runs/{packagingRunId}/packaged-inventories`
+- **Business Rules**:
+  - `POST /api/v1/packaging-runs` accepts an **optional** `warehouse_location` (string). When provided, it atomically initializes or increments `packaged_inventory.quantity_available` for `(packaging_run_id, warehouse_location)` by `quantity_packaged` in the same DB transaction.
 
 #### `packaged_inventory` — `/api/v1/packaged-inventory`
 - **Fields**: `id`, `packaging_run_id` (int, FK), `warehouse_location` (str), `quantity_available` (int)
@@ -294,11 +337,222 @@ All 32 Brewery Production Database tables follow consistent REST conventions und
 - **Nested**:
   - `GET /api/v1/sales-orders/{orderId}/items`
   - `GET /api/v1/sales-orders/{orderId}/shipments`
+- **Business Rules (Transactional Order Creation)**:
+  - `POST /api/v1/sales-orders` accepts a nested `items` array:
+    ```json
+    {
+      "customer_id": 1,
+      "order_date": "2026-11-30",
+      "items": [
+        {
+          "packaged_inventory_id": 10,
+          "quantity_ordered": 24,
+          "unit_price": "18.50"
+        }
+      ]
+    }
+    ```
+  - Executes inside a single DB transaction: locks/verifies `packaged_inventory.quantity_available >= quantity_ordered` for each item (returning `409 Conflict` if insufficient stock), decrements `quantity_available`, inserts `sales_order_items`, and computes `total_amount` server-side (`SUM(quantity_ordered * unit_price)`).
 
 #### `sales_order_items` — `/api/v1/sales-order-items`
 - **Fields**: `id`, `order_id` (int, FK), `packaged_inventory_id` (int, FK), `quantity_ordered` (int), `unit_price` (decimal 10,2)
 - **Filters**: `?order_id=`, `?packaged_inventory_id=`
+- **Business Rules**:
+  - `POST`, `PATCH`, and `DELETE` execute inside a DB transaction to adjust `packaged_inventory.quantity_available` atomically (`409 Conflict` if insufficient stock) and recalculate the parent `sales_orders.total_amount`.
 
 #### `shipments` — `/api/v1/shipments`
 - **Fields**: `id`, `order_id` (int, FK), `ship_date` (date), `tracking_number` (str), `carrier` (str)
 - **Filters**: `?order_id=`, `?carrier=`
+
+---
+
+## 5. Traceability & Audit Response Schemas (Phase 7)
+
+### 5.1 `GET /api/v1/batches/{batchId}/trace`
+Returns the full forward/backward lineage for a batch (`200 OK`, `404 Not Found` if batch does not exist):
+```json
+{
+  "batch": {
+    "id": 1,
+    "recipe_id": 2,
+    "yeast_generation_id": 3,
+    "brew_date": "2026-11-01",
+    "volume_gallons": "310.00"
+  },
+  "recipe": {
+    "id": 2,
+    "style_id": 1,
+    "name": "West Coast IPA",
+    "target_og": "1.065",
+    "target_fg": "1.012",
+    "target_abv": "6.95",
+    "target_ibu": 65,
+    "style": {
+      "id": 1,
+      "name": "American IPA",
+      "description": "Hop-forward ale",
+      "category": "IPA"
+    },
+    "ingredients": [
+      {
+        "recipe_ingredient_id": 10,
+        "ingredient_id": 5,
+        "name": "Citra Pellets",
+        "unit_of_measure": "lbs",
+        "amount": "12.50",
+        "addition_time_minutes": 0
+      }
+    ]
+  },
+  "yeast": {
+    "generation": {
+      "id": 3,
+      "yeast_strain_id": 1,
+      "generation_number": 2,
+      "harvest_date": "2026-10-25"
+    },
+    "strain": {
+      "id": 1,
+      "name": "US-05",
+      "supplier": "Fermentis",
+      "attenuation_rate": "81.00",
+      "flocculation": "Medium"
+    }
+  },
+  "brewhouse_logs": [],
+  "fermentation_logs": [],
+  "dry_hopping_additions": [
+    {
+      "dry_hopping_log": {
+        "id": 7,
+        "batch_id": 1,
+        "lot_id": 14,
+        "amount": "5.00",
+        "addition_date": "2026-11-06"
+      },
+      "inventory_lot": {
+        "id": 14,
+        "ingredient_id": 5,
+        "supplier_id": 2,
+        "lot_number": "LOT-CITRA-2026-09",
+        "quantity_received": "50.00",
+        "received_date": "2026-10-01",
+        "expiration_date": "2027-10-01"
+      },
+      "ingredient": {
+        "id": 5,
+        "category_id": 2,
+        "name": "Citra Pellets",
+        "unit_of_measure": "lbs"
+      },
+      "supplier": {
+        "id": 2,
+        "name": "Yakima Chief Hops",
+        "contact_name": "Alex Rivera",
+        "email": "orders@yakima.example",
+        "phone": "+1-555-0100"
+      }
+    }
+  ],
+  "bright_tank_logs": [],
+  "waste_logs": [],
+  "lab_tests": [],
+  "sensory_panels": [
+    {
+      "panel": {
+        "id": 4,
+        "batch_id": 1,
+        "panel_date": "2026-11-18",
+        "overall_rating": "8.5"
+      },
+      "results": []
+    }
+  ],
+  "packaging_runs": [
+    {
+      "packaging_run": {
+        "id": 9,
+        "batch_id": 1,
+        "packaging_type_id": 1,
+        "run_date": "2026-11-20",
+        "quantity_packaged": 1200
+      },
+      "packaging_type": {
+        "id": 1,
+        "name": "16oz Can",
+        "volume_ounces": "16.00"
+      },
+      "packaged_inventories": []
+    }
+  ]
+}
+```
+
+### 5.2 `GET /api/v1/packaged-inventory/{packagedInventoryId}/trace`
+Returns the glass-to-soil lineage starting from a specific `packaged_inventory` item (`200 OK`, `404 Not Found` if not found):
+```json
+{
+  "packaged_inventory": {
+    "id": 10,
+    "packaging_run_id": 9,
+    "warehouse_location": "Cold Room A",
+    "quantity_available": 960
+  },
+  "packaging_run": {
+    "id": 9,
+    "batch_id": 1,
+    "packaging_type_id": 1,
+    "run_date": "2026-11-20",
+    "quantity_packaged": 1200
+  },
+  "packaging_type": {
+    "id": 1,
+    "name": "16oz Can",
+    "volume_ounces": "16.00"
+  },
+  "batch_trace": "<BatchTraceResponse (same schema as 5.1)>"
+}
+```
+
+### 5.3 `GET /api/v1/batches/{batchId}/audit`
+Compares recipe targets against brewhouse, fermentation, and lab actuals plus waste summary (`200 OK`, `404 Not Found` if batch does not exist):
+```json
+{
+  "batch": {
+    "id": 1,
+    "recipe_id": 2,
+    "yeast_generation_id": 3,
+    "brew_date": "2026-11-01",
+    "volume_gallons": "310.00"
+  },
+  "targets": {
+    "recipe_name": "West Coast IPA",
+    "target_og": "1.065",
+    "target_fg": "1.012",
+    "target_abv": "6.95",
+    "target_ibu": 65
+  },
+  "actuals": {
+    "avg_mash_temperature": "152.00",
+    "avg_mash_ph": "5.35",
+    "avg_pre_boil_gravity": "1.054",
+    "initial_fermentation_gravity": "1.064",
+    "final_fermentation_gravity": "1.012",
+    "min_fermentation_temperature": "18.80",
+    "max_fermentation_temperature": "20.20",
+    "latest_fermentation_ph": "4.35"
+  },
+  "qa_summary": {
+    "total_lab_tests": 5,
+    "passed_lab_tests": 5,
+    "failed_lab_tests": 0,
+    "sensory_panel_count": 1,
+    "avg_sensory_rating": "8.5"
+  },
+  "waste_summary": {
+    "total_waste_events": 2,
+    "total_volume_lost_gallons": "12.50",
+    "loss_percentage": "4.03"
+  }
+}
+```

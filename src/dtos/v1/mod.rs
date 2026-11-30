@@ -5,3 +5,4 @@ pub mod operations;
 pub mod packaging;
 pub mod production;
 pub mod quality;
+pub mod sales;

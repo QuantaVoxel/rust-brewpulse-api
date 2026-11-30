@@ -11,6 +11,8 @@ use validator::Validate;
 use crate::dtos::v1::inventory::suppliers::CreateSupplierRequest;
 use crate::dtos::v1::formulation::recipes::CreateRecipeRequest;
 use crate::dtos::v1::formulation::yeast_strains::CreateYeastStrainRequest;
+use crate::dtos::v1::packaging::packaging_runs::CreatePackagingRunRequest;
+use crate::dtos::v1::packaging::packaging_types::CreatePackagingTypeRequest;
 use crate::dtos::v1::production::batches::CreateBatchRequest;
 use crate::dtos::v1::production::brewhouse_logs::CreateBrewhouseLogRequest;
 use crate::dtos::v1::production::fermentation_logs::{
@@ -19,6 +21,9 @@ use crate::dtos::v1::production::fermentation_logs::{
 use crate::dtos::v1::quality::quality_parameters::CreateQualityParameterRequest;
 use crate::dtos::v1::quality::sensory_panels::CreateSensoryPanelRequest;
 use crate::dtos::v1::quality::sensory_results::CreateSensoryResultRequest;
+use crate::dtos::v1::sales::customers::CreateCustomerRequest;
+use crate::dtos::v1::sales::sales_orders::{CreateSalesOrderItemInput, CreateSalesOrderRequest};
+use crate::dtos::v1::sales::shipments::CreateShipmentRequest;
 use crate::{config, db, hoops::jwt, routers};
 
 static INIT_CONFIG: Once = Once::new();
@@ -731,6 +736,175 @@ async fn test_phase5_qa_and_sensory_workflows() {
 
     // Cleanup
     let del = TestClient::delete(format!("{base}/api/v1/quality-parameters/{param_id}"))
+        .add_header("authorization", &auth_header, true)
+        .send(&service)
+        .await;
+    assert_eq!(del.status_code, Some(StatusCode::OK));
+}
+
+#[tokio::test]
+async fn test_openapi_spec_and_auth_guard_phase6() {
+    init_test_config();
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+
+    for path in [
+        "/api/v1/packaging-types",
+        "/api/v1/packaging-runs",
+        "/api/v1/packaged-inventory",
+        "/api/v1/customers",
+        "/api/v1/sales-orders",
+        "/api/v1/sales-order-items",
+        "/api/v1/shipments",
+    ] {
+        let unauth_res = TestClient::get(format!("{base}{path}")).send(&service).await;
+        assert_eq!(unauth_res.status_code, Some(StatusCode::UNAUTHORIZED));
+    }
+
+    let mut oapi_res = TestClient::get(format!("{base}/api-doc/openapi.json"))
+        .send(&service)
+        .await;
+    assert_eq!(oapi_res.status_code, Some(StatusCode::OK));
+    let spec = oapi_res.take_string().await.unwrap();
+
+    for expected_path in [
+        "/api/v1/packaging-types",
+        "/api/v1/packaging-types/{id}",
+        "/api/v1/packaging-types/{id}/packaging-runs",
+        "/api/v1/packaging-runs",
+        "/api/v1/packaging-runs/{id}",
+        "/api/v1/packaging-runs/{id}/packaged-inventories",
+        "/api/v1/packaged-inventory",
+        "/api/v1/packaged-inventory/{id}",
+        "/api/v1/packaged-inventory/{id}/sales-order-items",
+        "/api/v1/customers",
+        "/api/v1/customers/{id}",
+        "/api/v1/customers/{id}/sales-orders",
+        "/api/v1/sales-orders",
+        "/api/v1/sales-orders/{id}",
+        "/api/v1/sales-orders/{id}/items",
+        "/api/v1/sales-orders/{id}/shipments",
+        "/api/v1/sales-order-items",
+        "/api/v1/sales-order-items/{id}",
+        "/api/v1/shipments",
+        "/api/v1/shipments/{id}",
+    ] {
+        assert!(
+            spec.contains(&format!("\"{expected_path}\"")),
+            "OpenAPI spec missing Phase 6 path: {expected_path}"
+        );
+    }
+
+    for expected_schema in [
+        "PackagingTypeResponse",
+        "PackagingRunResponse",
+        "PackagedInventoryResponse",
+        "CustomerResponse",
+        "SalesOrderResponse",
+        "SalesOrderItemResponse",
+        "ShipmentResponse",
+    ] {
+        assert!(
+            spec.contains(expected_schema),
+            "OpenAPI spec missing Phase 6 schema: {expected_schema}"
+        );
+    }
+}
+
+#[test]
+fn test_phase6_dto_domain_validations() {
+    let bad_pkg_type = CreatePackagingTypeRequest {
+        name: "16oz Can".into(),
+        volume_ounces: Decimal::ZERO,
+    };
+    assert!(bad_pkg_type.validate().is_err());
+
+    let bad_run_loc = CreatePackagingRunRequest {
+        batch_id: 1,
+        packaging_type_id: 1,
+        run_date: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+        quantity_packaged: 24,
+        warehouse_location: Some("   ".into()),
+    };
+    assert!(bad_run_loc.validate().is_err());
+
+    let bad_customer = CreateCustomerRequest {
+        name: "Taproom Co".into(),
+        contact_email: "not-an-email".into(),
+        shipping_address: "100 Main St".into(),
+        billing_address: "100 Main St".into(),
+    };
+    assert!(bad_customer.validate().is_err());
+
+    let bad_order = CreateSalesOrderRequest {
+        customer_id: 1,
+        order_date: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+        items: vec![CreateSalesOrderItemInput {
+            packaged_inventory_id: 1,
+            quantity_ordered: 0,
+            unit_price: Decimal::from_str("45.00").unwrap(),
+        }],
+    };
+    assert!(bad_order.validate().is_err());
+
+    let bad_shipment = CreateShipmentRequest {
+        order_id: 1,
+        ship_date: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+        tracking_number: "   ".into(),
+        carrier: "UPS".into(),
+    };
+    assert!(bad_shipment.validate().is_err());
+}
+
+#[tokio::test]
+#[ignore = "requires running PostgreSQL instance"]
+async fn test_phase6_packaging_and_sales_concurrency() {
+    init_test_config();
+    db::init(&config::get().db).await;
+
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let auth_header = format!("Bearer {token}");
+
+    let mut cust_res = TestClient::post(format!("{base}/api/v1/customers"))
+        .add_header("authorization", &auth_header, true)
+        .json(&json!({
+            "name": "Phase 6 Test Distributor",
+            "contact_email": "orders@dist.example.com",
+            "shipping_address": "100 Malt Way",
+            "billing_address": "100 Malt Way"
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(cust_res.status_code, Some(StatusCode::CREATED));
+    let cust_id = cust_res.take_json::<Value>().await.unwrap()["id"]
+        .as_i64()
+        .unwrap();
+
+    // Non-existent packaged_inventory_id -> 404 (and full transaction rollback)
+    let missing_inv_order = TestClient::post(format!("{base}/api/v1/sales-orders"))
+        .add_header("authorization", &auth_header, true)
+        .json(&json!({
+            "customer_id": cust_id,
+            "order_date": "2026-11-30",
+            "items": [{
+                "packaged_inventory_id": 9999999,
+                "quantity_ordered": 1,
+                "unit_price": "50.00"
+            }]
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(missing_inv_order.status_code, Some(StatusCode::NOT_FOUND));
+
+    let del = TestClient::delete(format!("{base}/api/v1/customers/{cust_id}"))
         .add_header("authorization", &auth_header, true)
         .send(&service)
         .await;

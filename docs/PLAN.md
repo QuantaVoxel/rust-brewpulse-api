@@ -98,11 +98,11 @@ Implement the central `batches` hub and all production/cellar logging endpoints:
 ## Phase 5: Quality Assurance & Sensory Evaluation APIs
 
 Implement QA parameter thresholds, lab tests, and tasting panels:
-- [ ] `/api/v1/quality-parameters` (nested: `/lab-tests`)
-- [ ] `/api/v1/lab-tests` (filters: `batch_id`, `parameter_id`, `tester_id`, `passed`):
+- [x] `/api/v1/quality-parameters` (nested: `/lab-tests`)
+- [x] `/api/v1/lab-tests` (filters: `batch_id`, `parameter_id`, `tester_id`, `passed`):
   - Auto-compute or validate `passed` against `quality_parameters.min_acceptable` and `max_acceptable` if omitted or flagged.
-- [ ] `/api/v1/sensory-panels` (filter: `batch_id`; nested: `/sensory-results`)
-- [ ] `/api/v1/sensory-results` (filters: `panel_id`, `employee_id`):
+- [x] `/api/v1/sensory-panels` (filter: `batch_id`; nested: `/sensory-results`)
+- [x] `/api/v1/sensory-results` (filters: `panel_id`, `employee_id`):
   - Optionally recalculate `sensory_panels.overall_rating` inside a transaction when results are added/updated/deleted.
 
 **Exit Criteria**: Lab pass/fail evaluation and sensory panel aggregation verified.

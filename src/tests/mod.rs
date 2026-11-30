@@ -11,6 +11,11 @@ use validator::Validate;
 use crate::dtos::v1::inventory::suppliers::CreateSupplierRequest;
 use crate::dtos::v1::formulation::recipes::CreateRecipeRequest;
 use crate::dtos::v1::formulation::yeast_strains::CreateYeastStrainRequest;
+use crate::dtos::v1::production::batches::CreateBatchRequest;
+use crate::dtos::v1::production::brewhouse_logs::CreateBrewhouseLogRequest;
+use crate::dtos::v1::production::fermentation_logs::{
+    BulkCreateFermentationLogsRequest, CreateFermentationLogRequest,
+};
 use crate::{config, db, hoops::jwt, routers};
 
 static INIT_CONFIG: Once = Once::new();
@@ -396,4 +401,170 @@ async fn test_phase2_and_phase3_crud_and_domain_workflows() {
             .await;
         assert_eq!(r.status_code, Some(StatusCode::OK));
     }
+}
+
+#[tokio::test]
+async fn test_openapi_spec_and_auth_guard_phase4() {
+    init_test_config();
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+
+    let unauth_res = TestClient::get(format!("{base}/api/v1/batches"))
+        .send(&service)
+        .await;
+    assert_eq!(unauth_res.status_code, Some(StatusCode::UNAUTHORIZED));
+
+    let unauth_bulk = TestClient::post(format!("{base}/api/v1/fermentation-logs/bulk"))
+        .json(&json!({ "logs": [] }))
+        .send(&service)
+        .await;
+    assert_eq!(unauth_bulk.status_code, Some(StatusCode::UNAUTHORIZED));
+
+    let mut oapi_res = TestClient::get(format!("{base}/api-doc/openapi.json"))
+        .send(&service)
+        .await;
+    assert_eq!(oapi_res.status_code, Some(StatusCode::OK));
+    let spec = oapi_res.take_string().await.unwrap();
+
+    for expected_path in [
+        "/api/v1/batches",
+        "/api/v1/batches/{id}",
+        "/api/v1/batches/{id}/brewhouse-logs",
+        "/api/v1/batches/{id}/fermentation-logs",
+        "/api/v1/batches/{id}/dry-hopping-logs",
+        "/api/v1/batches/{id}/bright-tank-logs",
+        "/api/v1/batches/{id}/waste-logs",
+        "/api/v1/batches/{id}/lab-tests",
+        "/api/v1/batches/{id}/sensory-panels",
+        "/api/v1/batches/{id}/packaging-runs",
+        "/api/v1/brewhouse-logs",
+        "/api/v1/brewhouse-logs/{id}",
+        "/api/v1/fermentation-logs",
+        "/api/v1/fermentation-logs/bulk",
+        "/api/v1/fermentation-logs/{id}",
+        "/api/v1/dry-hopping-logs",
+        "/api/v1/dry-hopping-logs/{id}",
+        "/api/v1/bright-tank-logs",
+        "/api/v1/bright-tank-logs/{id}",
+        "/api/v1/waste-logs",
+        "/api/v1/waste-logs/{id}",
+    ] {
+        assert!(
+            spec.contains(&format!("\"{expected_path}\"")),
+            "OpenAPI spec missing Phase 4 path: {expected_path}"
+        );
+    }
+
+    for expected_schema in [
+        "BatchResponse",
+        "BrewhouseLogResponse",
+        "FermentationLogResponse",
+        "BulkCreateFermentationLogsRequest",
+        "BulkCreateFermentationLogsResponse",
+        "DryHoppingLogResponse",
+        "BrightTankLogResponse",
+        "WasteLogResponse",
+        "SensoryPanelResponse",
+        "PackagingRunResponse",
+    ] {
+        assert!(
+            spec.contains(expected_schema),
+            "OpenAPI spec missing Phase 4 schema: {expected_schema}"
+        );
+    }
+}
+
+#[test]
+fn test_phase4_dto_domain_validations() {
+    let bad_batch = CreateBatchRequest {
+        recipe_id: 1,
+        yeast_generation_id: 1,
+        brew_date: NaiveDate::from_ymd_opt(2026, 11, 30).unwrap(),
+        volume_gallons: Decimal::ZERO,
+    };
+    assert!(bad_batch.validate().is_err());
+
+    let bad_brewhouse = CreateBrewhouseLogRequest {
+        batch_id: 1,
+        mash_temperature: Decimal::from_str("152.50").unwrap(),
+        mash_ph: Decimal::from_str("10.50").unwrap(), // exceeds DECIMAL(3,2)
+        boil_time_minutes: 60,
+        pre_boil_gravity: Decimal::from_str("1.052").unwrap(),
+    };
+    assert!(bad_brewhouse.validate().is_err());
+
+    let dt = NaiveDate::from_ymd_opt(2026, 11, 30)
+        .unwrap()
+        .and_hms_opt(14, 0, 0)
+        .unwrap();
+
+    let empty_bulk = BulkCreateFermentationLogsRequest { logs: vec![] };
+    assert!(empty_bulk.validate().is_err());
+
+    let invalid_nested_bulk = BulkCreateFermentationLogsRequest {
+        logs: vec![CreateFermentationLogRequest {
+            batch_id: 1,
+            vessel_id: 1,
+            log_date: dt,
+            temperature: Decimal::from_str("68.00").unwrap(),
+            gravity: Decimal::ZERO, // invalid gravity
+            ph: Decimal::from_str("4.20").unwrap(),
+        }],
+    };
+    assert!(invalid_nested_bulk.validate().is_err());
+
+    let valid_bulk = BulkCreateFermentationLogsRequest {
+        logs: vec![CreateFermentationLogRequest {
+            batch_id: 1,
+            vessel_id: 1,
+            log_date: dt,
+            temperature: Decimal::from_str("68.00").unwrap(),
+            gravity: Decimal::from_str("1.045").unwrap(),
+            ph: Decimal::from_str("4.20").unwrap(),
+        }],
+    };
+    assert!(valid_bulk.validate().is_ok());
+}
+
+#[tokio::test]
+#[ignore = "requires running PostgreSQL instance"]
+async fn test_phase4_production_and_bulk_fermentation() {
+    init_test_config();
+    db::init(&config::get().db).await;
+
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let auth_header = format!("Bearer {token}");
+
+    // Verify bulk fermentation endpoint rejects empty array with 400
+    let empty_bulk_res = TestClient::post(format!("{base}/api/v1/fermentation-logs/bulk"))
+        .add_header("authorization", &auth_header, true)
+        .json(&json!({ "logs": [] }))
+        .send(&service)
+        .await;
+    assert_eq!(empty_bulk_res.status_code, Some(StatusCode::BAD_REQUEST));
+
+    // Verify bulk fermentation endpoint rolls back atomically on FK violation (409)
+    let fk_fail_bulk = TestClient::post(format!("{base}/api/v1/fermentation-logs/bulk"))
+        .add_header("authorization", &auth_header, true)
+        .json(&json!({
+            "logs": [{
+                "batch_id": 9999999,
+                "vessel_id": 9999999,
+                "log_date": "2026-11-30T12:00:00",
+                "temperature": "68.50",
+                "gravity": "1.050",
+                "ph": "4.30"
+            }]
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(fk_fail_bulk.status_code, Some(StatusCode::CONFLICT));
 }

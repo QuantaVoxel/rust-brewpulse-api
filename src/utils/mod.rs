@@ -70,3 +70,30 @@ pub fn validate_percentage_decimal(val: &Decimal) -> Result<(), ValidationError>
     }
     Ok(())
 }
+
+/// Validates pH values stored as `DECIMAL(3,2)` (`0 <= val <= 9.99`).
+pub fn validate_ph_decimal(val: &Decimal) -> Result<(), ValidationError> {
+    let max_ph = Decimal::new(999, 2);
+    if *val < Decimal::ZERO || *val > max_ph {
+        return Err(ValidationError::new("invalid_ph_range"));
+    }
+    Ok(())
+}
+
+/// Validates temperature values stored as `DECIMAL(5,2)` (`-999.99 <= val <= 999.99`).
+pub fn validate_temperature_decimal(val: &Decimal) -> Result<(), ValidationError> {
+    let max_temp = Decimal::new(99999, 2);
+    if *val < -max_temp || *val > max_temp {
+        return Err(ValidationError::new("invalid_temperature_range"));
+    }
+    Ok(())
+}
+
+/// Validates carbonation volume stored as `DECIMAL(3,2)` (`0 <= val <= 9.99`).
+pub fn validate_carbonation_decimal(val: &Decimal) -> Result<(), ValidationError> {
+    let max_carb = Decimal::new(999, 2);
+    if *val < Decimal::ZERO || *val > max_carb {
+        return Err(ValidationError::new("invalid_carbonation_range"));
+    }
+    Ok(())
+}

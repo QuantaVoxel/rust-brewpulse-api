@@ -1,9 +1,9 @@
-use chrono::NaiveDateTime;
+use chrono::{NaiveDate, NaiveDateTime};
 use rust_decimal::Decimal;
 use salvo::oapi::ToSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::entities::{lab_tests, sensory_results};
+use crate::entities::{lab_tests, sensory_panels, sensory_results};
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct LabTestResponse {
@@ -53,6 +53,25 @@ impl From<sensory_results::Model> for SensoryResultResponse {
             flavor_score: m.flavor_score,
             appearance_score: m.appearance_score,
             notes: m.notes,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SensoryPanelResponse {
+    pub id: i32,
+    pub batch_id: i32,
+    pub panel_date: NaiveDate,
+    pub overall_rating: Decimal,
+}
+
+impl From<sensory_panels::Model> for SensoryPanelResponse {
+    fn from(m: sensory_panels::Model) -> Self {
+        Self {
+            id: m.id,
+            batch_id: m.batch_id,
+            panel_date: m.panel_date,
+            overall_rating: m.overall_rating,
         }
     }
 }

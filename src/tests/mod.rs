@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use std::str::FromStr;
 use validator::Validate;
 
+use crate::dtos::auth::UserRole;
 use crate::dtos::v1::inventory::suppliers::CreateSupplierRequest;
 use crate::dtos::v1::formulation::recipes::CreateRecipeRequest;
 use crate::dtos::v1::formulation::yeast_strains::CreateYeastStrainRequest;
@@ -207,7 +208,7 @@ async fn test_phase2_and_phase3_crud_and_domain_workflows() {
         "http://{}",
         config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
     );
-    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let (token, _) = jwt::get_token("test-user-id", UserRole::Admin).unwrap();
     let auth_header = format!("Bearer {token}");
 
     // 1. Ingredient Category -> Ingredient -> Supplier -> FIFO Inventory Lots
@@ -548,7 +549,7 @@ async fn test_phase4_production_and_bulk_fermentation() {
         "http://{}",
         config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
     );
-    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let (token, _) = jwt::get_token("test-user-id", UserRole::Admin).unwrap();
     let auth_header = format!("Bearer {token}");
 
     // Verify bulk fermentation endpoint rejects empty array with 400
@@ -705,7 +706,7 @@ async fn test_phase5_qa_and_sensory_workflows() {
         "http://{}",
         config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
     );
-    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let (token, _) = jwt::get_token("test-user-id", UserRole::Admin).unwrap();
     let auth_header = format!("Bearer {token}");
 
     // Invalid quality parameter bounds (min > max) -> 400
@@ -870,7 +871,7 @@ async fn test_phase6_packaging_and_sales_concurrency() {
         "http://{}",
         config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
     );
-    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let (token, _) = jwt::get_token("test-user-id", UserRole::Admin).unwrap();
     let auth_header = format!("Bearer {token}");
 
     let mut cust_res = TestClient::post(format!("{base}/api/v1/customers"))
@@ -980,7 +981,7 @@ async fn test_phase7_traceability_and_audit_workflows() {
         "http://{}",
         config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
     );
-    let (token, _) = jwt::get_token("test-user-id").unwrap();
+    let (token, _) = jwt::get_token("test-user-id", UserRole::Admin).unwrap();
     let auth_header = format!("Bearer {token}");
 
     for path in [
@@ -994,4 +995,194 @@ async fn test_phase7_traceability_and_audit_workflows() {
             .await;
         assert_eq!(res.status_code, Some(StatusCode::NOT_FOUND));
     }
+}
+
+#[tokio::test]
+async fn test_phase8_jwt_role_claims_and_rbac_enforcement() {
+    use std::str::FromStr;
+
+    assert_eq!(UserRole::from_str("admin").unwrap(), UserRole::Admin);
+    assert_eq!(UserRole::from_str("EMPLOYEE").unwrap(), UserRole::Employee);
+    assert!(UserRole::from_str("superuser").is_err());
+
+    init_test_config();
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+
+    // Unauthenticated requests to self-service & admin routes -> 401
+    for (method, path) in [
+        ("GET", "/api/auth/me"),
+        ("POST", "/api/auth/change-password"),
+        ("GET", "/api/v1/admin/users"),
+        ("GET", "/api/users"),
+    ] {
+        let res = match method {
+            "POST" => TestClient::post(format!("{base}{path}"))
+                .json(&json!({}))
+                .send(&service)
+                .await,
+            _ => TestClient::get(format!("{base}{path}")).send(&service).await,
+        };
+        assert_eq!(res.status_code, Some(StatusCode::UNAUTHORIZED));
+    }
+
+    // Employee token hitting admin-only routes -> 403 Forbidden
+    let (emp_token, _) = jwt::get_token("emp-test-id", UserRole::Employee).unwrap();
+    let emp_auth = format!("Bearer {emp_token}");
+
+    for path in ["/api/v1/admin/users", "/api/users"] {
+        let res = TestClient::get(format!("{base}{path}"))
+            .add_header("authorization", &emp_auth, true)
+            .send(&service)
+            .await;
+        assert_eq!(res.status_code, Some(StatusCode::FORBIDDEN));
+    }
+
+    for path in ["/api/v1/breweries", "/api/v1/customers", "/api/v1/admin/users"] {
+        let res = TestClient::post(format!("{base}{path}"))
+            .add_header("authorization", &emp_auth, true)
+            .json(&json!({}))
+            .send(&service)
+            .await;
+        assert_eq!(res.status_code, Some(StatusCode::FORBIDDEN));
+    }
+
+    let patch_recipe = TestClient::patch(format!("{base}/api/v1/recipes/1"))
+        .add_header("authorization", &emp_auth, true)
+        .json(&json!({}))
+        .send(&service)
+        .await;
+    assert_eq!(patch_recipe.status_code, Some(StatusCode::FORBIDDEN));
+
+    for del_path in [
+        "/api/v1/batches/1",
+        "/api/v1/sales-orders/1",
+        "/api/v1/inventory-lots/1",
+        "/api/v1/lab-tests/1",
+    ] {
+        let res = TestClient::delete(format!("{base}{del_path}"))
+            .add_header("authorization", &emp_auth, true)
+            .send(&service)
+            .await;
+        assert_eq!(res.status_code, Some(StatusCode::FORBIDDEN));
+    }
+
+    // OpenAPI spec includes Phase 8 routes and schemas
+    let mut oapi_res = TestClient::get(format!("{base}/api-doc/openapi.json"))
+        .send(&service)
+        .await;
+    assert_eq!(oapi_res.status_code, Some(StatusCode::OK));
+    let spec = oapi_res.take_string().await.unwrap();
+
+    for expected_path in [
+        "/api/auth/me",
+        "/api/auth/change-password",
+        "/api/v1/admin/users",
+        "/api/v1/admin/users/{user_id}",
+    ] {
+        assert!(
+            spec.contains(&format!("\"{expected_path}\"")),
+            "OpenAPI spec missing Phase 8 path: {expected_path}"
+        );
+    }
+
+    for expected_schema in [
+        "UserRole",
+        "ChangePasswordRequest",
+        "AdminUpdateUserRequest",
+        "LoginOutData",
+        "SafeUser",
+    ] {
+        assert!(
+            spec.contains(expected_schema),
+            "OpenAPI spec missing Phase 8 schema: {expected_schema}"
+        );
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires running PostgreSQL instance"]
+async fn test_phase8_auth_and_admin_users_workflows() {
+    init_test_config();
+    db::init(&config::get().db).await;
+
+    let service = routers::service();
+    let base = format!(
+        "http://{}",
+        config::get().listen_addr.replace("0.0.0.0", "127.0.0.1")
+    );
+    let (admin_token, _) = jwt::get_token("test-admin-id", UserRole::Admin).unwrap();
+    let admin_auth = format!("Bearer {admin_token}");
+
+    // Create an inactive employee user via /api/v1/admin/users
+    let mut create_res = TestClient::post(format!("{base}/api/v1/admin/users"))
+        .add_header("authorization", &admin_auth, true)
+        .json(&json!({
+            "username": "phase8_emp",
+            "password": "password123",
+            "role": "employee",
+            "is_active": false
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(create_res.status_code, Some(StatusCode::CREATED));
+    let created_json: Value = create_res.take_json().await.unwrap();
+    let uid = created_json["id"].as_str().unwrap().to_owned();
+    assert_eq!(created_json["role"], "employee");
+    assert_eq!(created_json["is_active"], false);
+
+    // Inactive user login -> 403 Forbidden
+    let inactive_login = TestClient::post(format!("{base}/api/login"))
+        .json(&json!({
+            "username": "phase8_emp",
+            "password": "password123"
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(inactive_login.status_code, Some(StatusCode::FORBIDDEN));
+
+    // Activate user, login, call /api/auth/me & /api/auth/change-password
+    let patch_res = TestClient::patch(format!("{base}/api/v1/admin/users/{uid}"))
+        .add_header("authorization", &admin_auth, true)
+        .json(&json!({ "is_active": true }))
+        .send(&service)
+        .await;
+    assert_eq!(patch_res.status_code, Some(StatusCode::OK));
+
+    let mut login_res = TestClient::post(format!("{base}/api/login"))
+        .json(&json!({
+            "username": "phase8_emp",
+            "password": "password123"
+        }))
+        .send(&service)
+        .await;
+    assert_eq!(login_res.status_code, Some(StatusCode::OK));
+    let login_json: Value = login_res.take_json().await.unwrap();
+    let emp_jwt = login_json["token"].as_str().unwrap();
+    let emp_auth = format!("Bearer {emp_jwt}");
+
+    let mut me_res = TestClient::get(format!("{base}/api/auth/me"))
+        .add_header("authorization", &emp_auth, true)
+        .send(&service)
+        .await;
+    assert_eq!(me_res.status_code, Some(StatusCode::OK));
+    assert_eq!(me_res.take_json::<Value>().await.unwrap()["username"], "phase8_emp");
+
+    // Self-deletion guard -> 400 Bad Request
+    let (self_admin_token, _) = jwt::get_token(&uid, UserRole::Admin).unwrap();
+    let self_del = TestClient::delete(format!("{base}/api/v1/admin/users/{uid}"))
+        .add_header("authorization", format!("Bearer {self_admin_token}"), true)
+        .send(&service)
+        .await;
+    assert_eq!(self_del.status_code, Some(StatusCode::BAD_REQUEST));
+
+    // Cleanup
+    let del_res = TestClient::delete(format!("{base}/api/v1/admin/users/{uid}"))
+        .add_header("authorization", &admin_auth, true)
+        .send(&service)
+        .await;
+    assert_eq!(del_res.status_code, Some(StatusCode::OK));
 }

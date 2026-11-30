@@ -1,6 +1,7 @@
 use salvo::prelude::*;
 
 use crate::handlers::v1::production::batches as h;
+use crate::hoops;
 
 pub fn router() -> Router {
     Router::with_path("batches")
@@ -10,7 +11,7 @@ pub fn router() -> Router {
             Router::with_path("{id}")
                 .get(h::get_batch)
                 .patch(h::update_batch)
-                .delete(h::delete_batch)
+                .push(Router::new().hoop(hoops::require_admin()).delete(h::delete_batch))
                 .push(Router::with_path("brewhouse-logs").get(h::list_batch_brewhouse_logs))
                 .push(Router::with_path("fermentation-logs").get(h::list_batch_fermentation_logs))
                 .push(Router::with_path("dry-hopping-logs").get(h::list_batch_dry_hopping_logs))

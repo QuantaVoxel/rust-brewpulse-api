@@ -1,3 +1,4 @@
+pub mod admin_users;
 pub mod assets;
 pub mod formulation;
 pub mod inventory;

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 
 use crate::config::{self, JwtConfig};
+use crate::dtos::auth::UserRole;
 
 static CRYPTO_INIT: Once = Once::new();
 
@@ -19,8 +20,9 @@ fn ensure_crypto_provider() {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct JwtClaims {
-    uid: String,
-    exp: i64,
+    pub uid: String,
+    pub role: UserRole,
+    pub exp: i64,
 }
 
 pub fn auth_hoop(config: &JwtConfig) -> JwtAuth<JwtClaims, ConstDecoder> {
@@ -36,11 +38,12 @@ pub fn auth_hoop(config: &JwtConfig) -> JwtAuth<JwtClaims, ConstDecoder> {
     .force_passed(false)
 }
 
-pub fn get_token(uid: impl Into<String>) -> Result<(String, i64)> {
+pub fn get_token(uid: impl Into<String>, role: UserRole) -> Result<(String, i64)> {
     ensure_crypto_provider();
     let exp = OffsetDateTime::now_utc() + Duration::seconds(config::get().jwt.expiry);
     let claim = JwtClaims {
         uid: uid.into(),
+        role,
         exp: exp.unix_timestamp(),
     };
     let token: String = jsonwebtoken::encode(

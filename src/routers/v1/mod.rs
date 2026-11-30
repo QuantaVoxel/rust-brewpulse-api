@@ -1,5 +1,6 @@
 use salvo::prelude::*;
 
+pub mod admin_users;
 pub mod assets;
 pub mod formulation;
 pub mod inventory;
@@ -14,6 +15,7 @@ use crate::{config, hoops};
 pub fn router() -> Router {
     Router::with_path("v1")
         .hoop(hoops::auth_hoop(&config::get().jwt))
+        .push(admin_users::router())
         .push(operations::router())
         .push(assets::router())
         .push(inventory::router())

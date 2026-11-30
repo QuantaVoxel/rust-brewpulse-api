@@ -8,6 +8,7 @@ mod m20250101_000005_production_and_cellar;
 mod m20250101_000006_quality_and_sensory;
 mod m20250101_000007_packaging_sales_shipments;
 mod m20250101_000008_indexes_and_constraints;
+mod m20250101_000009_user_roles_and_access;
 
 pub struct Migrator;
 
@@ -23,6 +24,7 @@ impl MigratorTrait for Migrator {
             Box::new(m20250101_000006_quality_and_sensory::Migration),
             Box::new(m20250101_000007_packaging_sales_shipments::Migration),
             Box::new(m20250101_000008_indexes_and_constraints::Migration),
+            Box::new(m20250101_000009_user_roles_and_access::Migration),
         ]
     }
 }

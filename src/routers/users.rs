@@ -6,6 +6,7 @@ use crate::{config, hoops};
 pub fn router() -> Router {
     Router::with_path("users")
         .hoop(hoops::auth_hoop(&config::get().jwt))
+        .hoop(hoops::require_admin())
         .get(users::list_users)
         .post(users::create_user)
         .push(

@@ -84,12 +84,12 @@ Implement routers & `#[endpoint]` CRUD + domain validations for:
 ## Phase 4: Production Execution & Cellar Telemetry APIs
 
 Implement the central `batches` hub and all production/cellar logging endpoints:
-- [ ] `/api/v1/batches` (filters: `recipe_id`, `yeast_generation_id`, date range; nested: `/brewhouse-logs`, `/fermentation-logs`, `/dry-hopping-logs`, `/bright-tank-logs`, `/waste-logs`, `/lab-tests`, `/sensory-panels`, `/packaging-runs`)
-- [ ] `/api/v1/brewhouse-logs` (filter: `batch_id`)
-- [ ] `/api/v1/fermentation-logs` (filters: `batch_id`, `vessel_id`, date range; support batch/IoT ingestion endpoint `POST /api/v1/fermentation-logs/bulk` if needed)
-- [ ] `/api/v1/dry-hopping-logs` (filters: `batch_id`, `lot_id`)
-- [ ] `/api/v1/bright-tank-logs` (filters: `batch_id`, `vessel_id`)
-- [ ] `/api/v1/waste-logs` (filters: `batch_id`, `employee_id`)
+- [x] `/api/v1/batches` (filters: `recipe_id`, `yeast_generation_id`, date range; nested: `/brewhouse-logs`, `/fermentation-logs`, `/dry-hopping-logs`, `/bright-tank-logs`, `/waste-logs`, `/lab-tests`, `/sensory-panels`, `/packaging-runs`)
+- [x] `/api/v1/brewhouse-logs` (filter: `batch_id`)
+- [x] `/api/v1/fermentation-logs` (filters: `batch_id`, `vessel_id`, date range; support batch/IoT ingestion endpoint `POST /api/v1/fermentation-logs/bulk` if needed)
+- [x] `/api/v1/dry-hopping-logs` (filters: `batch_id`, `lot_id`)
+- [x] `/api/v1/bright-tank-logs` (filters: `batch_id`, `vessel_id`)
+- [x] `/api/v1/waste-logs` (filters: `batch_id`, `employee_id`)
 
 **Exit Criteria**: Batch lifecycle logs and IoT-friendly fermentation telemetry endpoints verified.
 
